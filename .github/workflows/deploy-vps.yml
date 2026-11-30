@@ -6,11 +6,39 @@ on:
       - main
 
 jobs:
-  deploy:
-    name: Deploy to VPS
+  build-and-deploy:
+    name: Build on GitHub (16GB RAM) & Deploy to VPS
     runs-on: ubuntu-latest
     steps:
-      - name: Deploy via SSH
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Build Next.js on GitHub Runner
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:8000
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.VPS_ANON_KEY || 'build-placeholder' }}
+        run: |
+          npm ci
+          npm run build
+          tar -czf next-build.tar.gz .next
+
+      - name: Upload compiled build to VPS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: 22
+          source: "next-build.tar.gz"
+          target: "/opt/vuongphat"
+
+      - name: Extract & Restart PM2 on VPS
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.VPS_HOST }}
@@ -21,6 +49,8 @@ jobs:
             export PATH=$PATH:/usr/local/bin:/www/server/nodejs/v20.20.2/bin
             cd /opt/vuongphat
             git pull origin main
-            npm install --prefer-offline
-            npm run build
+            rm -rf .next
+            tar -xzf next-build.tar.gz
+            rm -f next-build.tar.gz
+            npm install --omit=dev --prefer-offline
             pm2 restart vuongphat-erp
