@@ -1,0 +1,26 @@
+name: Auto Deploy to VPS
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    name: Deploy to VPS
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: 22
+          script: |
+            export PATH=$PATH:/usr/local/bin:/www/server/nodejs/v20.20.2/bin
+            cd /opt/vuongphat
+            git pull origin main
+            npm install --prefer-offline
+            npm run build
+            pm2 restart vuongphat-erp
