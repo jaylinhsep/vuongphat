@@ -1,7 +1,14 @@
+// Đọc biến môi trường tại runtime trên server, tránh bị Next.js đóng cứng
+// giá trị placeholder khi build từ CI/CD (GitHub Actions).
+export function getRuntimeEnv(name: string): string | undefined {
+  const envObj = process.env;
+  return envObj[name];
+}
+
 export function isSupabaseConfigured(): boolean {
   return Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    getRuntimeEnv("NEXT_PUBLIC_SUPABASE_URL") &&
+      getRuntimeEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY"),
   );
 }
 
