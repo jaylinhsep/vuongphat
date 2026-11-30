@@ -243,7 +243,7 @@ export async function createProductionOrderAction(
 
     if (!isSupabaseConfigured()) {
       for (const b of batches) {
-        const orderNote = [note, b.noteSuffix].filter(Boolean).join(" — ");
+        const orderNote = note || b.noteSuffix || "";
         demoCreateOrder({
           productId,
           quantity: b.quantity,
@@ -254,7 +254,7 @@ export async function createProductionOrderAction(
     } else {
       const supabase = await createSupabaseServerClient();
       const rows = batches.map((b) => {
-        const orderNote = [note, b.noteSuffix].filter(Boolean).join(" — ");
+        const orderNote = note || b.noteSuffix || "";
         return {
           product_id: productId,
           quantity: b.quantity,

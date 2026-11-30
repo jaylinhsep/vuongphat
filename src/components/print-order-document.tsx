@@ -20,6 +20,15 @@ function formatPrintTime(value: Date): string {
   }).format(value);
 }
 
+function cleanBatchNoteForPrint(rawNote: string): string {
+  let text = (rawNote || "").trim();
+  if (!text) return "";
+  // Loại bỏ phần lặp lại kiểu " — 170kg X 3 mẻ (Mẻ 3/3)" hoặc " (Mẻ 3/3)"
+  text = text.replace(/\s*—\s*[^—]*?\bmẻ\b\s*\(Mẻ\s*\d+\/\d+\)/gi, "");
+  text = text.replace(/\s*\(Mẻ\s*\d+\/\d+\)/gi, "");
+  return text.trim();
+}
+
 export function PrintOrderDocument({
   order,
   bom,
@@ -30,7 +39,7 @@ export function PrintOrderDocument({
   printerName: string;
 }) {
   const [printedAt, setPrintedAt] = useState("");
-  const [noteText, setNoteText] = useState(order.note || "");
+  const [noteText, setNoteText] = useState(() => cleanBatchNoteForPrint(order.note || ""));
   const [isSavingNote, setIsSavingNote] = useState(false);
 
   useEffect(() => {
@@ -93,7 +102,7 @@ export function PrintOrderDocument({
             type="text"
             value={noteText}
             onChange={(e) => setNoteText(e.target.value)}
-            placeholder="VD: 170kg X 3 mẻ (Mẻ 1/3)..."
+            placeholder="VD: 170 KG * 3 MẺ..."
             className="flex-1 min-w-[220px] rounded border px-3 py-1 text-sm font-bold bg-background focus:outline-none focus:ring-2 focus:ring-primary"
           />
           <div className="flex items-center gap-1.5">
@@ -102,9 +111,9 @@ export function PrintOrderDocument({
               size="sm"
               variant="outline"
               className="h-8 text-xs font-semibold"
-              onClick={() => setNoteText("170kg X 3 mẻ")}
+              onClick={() => setNoteText("170 KG * 3 MẺ")}
             >
-              170kg X 3 mẻ
+              170 KG * 3 MẺ
             </Button>
             <Button
               type="button"

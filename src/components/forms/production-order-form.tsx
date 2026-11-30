@@ -73,7 +73,7 @@ export function ProductionOrderDialog({
     const total = parseFloat(totalQuantity);
     if (!Number.isFinite(total) || total <= 0) return [];
 
-    const u = unitLabel.toLowerCase();
+    const u = unitLabel.toUpperCase();
 
     if (!isSplit) {
       return [{ quantity: total, noteSuffix: "" }];
@@ -88,13 +88,13 @@ export function ProductionOrderDialog({
       for (let i = 0; i < fullCount; i++) {
         list.push({
           quantity: bomBatchSize,
-          noteSuffix: `${formatQuantity(bomBatchSize)}${u} X ${totalCount} mẻ (Mẻ ${i + 1}/${totalCount})`,
+          noteSuffix: `${formatQuantity(bomBatchSize)} ${u} * ${totalCount} MẺ`,
         });
       }
       if (remainder > 0) {
         list.push({
           quantity: remainder,
-          noteSuffix: `${formatQuantity(remainder)}${u} X ${totalCount} mẻ (Mẻ ${totalCount}/${totalCount})`,
+          noteSuffix: `${formatQuantity(remainder)} ${u} * ${totalCount} MẺ`,
         });
       }
       return list;
@@ -112,13 +112,13 @@ export function ProductionOrderDialog({
       for (let i = 0; i < fullCount; i++) {
         list.push({
           quantity: size,
-          noteSuffix: `${formatQuantity(size)}${u} X ${totalCount} mẻ (Mẻ ${i + 1}/${totalCount})`,
+          noteSuffix: `${formatQuantity(size)} ${u} * ${totalCount} MẺ`,
         });
       }
       if (remainder > 0) {
         list.push({
           quantity: remainder,
-          noteSuffix: `${formatQuantity(remainder)}${u} X ${totalCount} mẻ (Mẻ ${totalCount}/${totalCount})`,
+          noteSuffix: `${formatQuantity(remainder)} ${u} * ${totalCount} MẺ`,
         });
       }
       return list;
@@ -133,14 +133,14 @@ export function ProductionOrderDialog({
       for (let i = 0; i < count - 1; i++) {
         list.push({
           quantity: equalSize,
-          noteSuffix: `${formatQuantity(equalSize)}${u} X ${count} mẻ (Mẻ ${i + 1}/${count})`,
+          noteSuffix: `${formatQuantity(equalSize)} ${u} * ${count} MẺ`,
         });
         runningTotal += equalSize;
       }
       const lastSize = Math.round((total - runningTotal) * 1000) / 1000;
       list.push({
         quantity: lastSize,
-        noteSuffix: `${formatQuantity(lastSize)}${u} X ${count} mẻ (Mẻ ${count}/${count})`,
+        noteSuffix: `${formatQuantity(lastSize)} ${u} * ${count} MẺ`,
       });
       return list;
     }
