@@ -32,21 +32,49 @@ import { formatDate, formatNumber } from "@/lib/format";
 import { formatPackingSpecSummary } from "@/lib/packing-specs";
 import type { Role, SalesOrderRow } from "@/lib/types";
 
+function getPackInfo(item: {
+  quantity: number;
+  pack_size?: number | null;
+  pack_unit?: string | null;
+  packing_spec?: string | null;
+  item_unit?: string;
+}): { count: number | null; unit: string } {
+  const specText = formatPackingSpecSummary(
+    item.packing_spec,
+    item.pack_size,
+    item.pack_unit,
+    item.item_unit,
+  );
+  let packSize = 0;
+  let packUnit = item.pack_unit || "kiện";
+
+  if (specText) {
+    const match = specText.match(/(\d+(?:[.,]\d+)?)/);
+    if (match) packSize = parseFloat(match[1].replace(",", ".")) || 0;
+    if (specText.includes("/")) {
+      const afterSlash = specText.split("/").pop()?.split(",")[0]?.trim();
+      if (afterSlash) packUnit = afterSlash;
+    }
+  }
+  if (!packSize && item.pack_size && item.pack_size > 0) {
+    packSize = item.pack_size;
+  }
+  if (packSize <= 0) return { count: null, unit: packUnit };
+  const count =
+    (item.item_unit || "kg").toLowerCase() === "kg"
+      ? Math.round((item.quantity / packSize) * 100) / 100
+      : item.quantity;
+  return { count, unit: packUnit };
+}
+
 function getPackCount(item: {
   quantity: number;
   pack_size?: number | null;
+  pack_unit?: string | null;
   packing_spec?: string | null;
   item_unit?: string;
 }): number | null {
-  let packSize = item.pack_size ?? 0;
-  if (!packSize && item.packing_spec) {
-    const match = item.packing_spec.match(/(\d+(?:[.,]\d+)?)/);
-    if (match) packSize = parseFloat(match[1].replace(",", ".")) || 0;
-  }
-  if (packSize <= 0) return null;
-  return (item.item_unit || "kg").toLowerCase() === "kg"
-    ? Math.round((item.quantity / packSize) * 100) / 100
-    : item.quantity;
+  return getPackInfo(item).count;
 }
 
 export function ProductionSalesOrdersView({
@@ -348,27 +376,27 @@ export function ProductionSalesOrdersView({
         }}
       >
         {selectedOrder && (
-          <DialogContent className="w-[calc(100vw-1.5rem)] max-w-2xl max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <div className="flex items-center justify-between gap-2 pr-6">
-                <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
-                  <PackageIcon className="size-5 text-primary" />
-                  <span>Đơn hàng {selectedOrder.code}</span>
+          <DialogContent className="w-[calc(100vw-1rem)] max-w-2xl max-h-[90vh] overflow-y-auto overflow-x-hidden p-4 sm:p-6">
+            <DialogHeader className="text-left">
+              <div className="flex flex-wrap items-center justify-between gap-2 pr-7">
+                <DialogTitle className="flex items-center gap-2 text-base sm:text-lg min-w-0">
+                  <PackageIcon className="size-5 text-primary shrink-0" />
+                  <span className="truncate">Đơn hàng {selectedOrder.code}</span>
                 </DialogTitle>
                 <SalesOrderStatusBadge status={selectedOrder.status} />
               </div>
-              <DialogDescription className="text-xs">
+              <DialogDescription className="text-xs break-words">
                 Thông tin chi tiết đơn hàng để bộ phận sản xuất & kho chuẩn bị hàng xuất giao.
               </DialogDescription>
             </DialogHeader>
 
-            <div className="space-y-4">
+            <div className="space-y-3 sm:space-y-4 min-w-0">
               {/* Thông tin khách & ngày giao */}
               <div className="rounded-lg border bg-neutral-50 p-3 space-y-2 text-xs sm:text-sm">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div>
+                  <div className="min-w-0">
                     <span className="text-muted-foreground">Khách hàng:</span>
-                    <p className="font-bold text-neutral-900">
+                    <p className="font-bold text-neutral-900 break-words">
                       {selectedOrder.customer_name}
                     </p>
                   </div>
@@ -386,20 +414,79 @@ export function ProductionSalesOrdersView({
                 </div>
                 {selectedOrder.customer_phone && (
                   <div className="flex items-center gap-1.5 text-neutral-700 text-xs">
-                    <PhoneIcon className="size-3.5 text-neutral-400" />
+                    <PhoneIcon className="size-3.5 text-neutral-400 shrink-0" />
                     <span>{selectedOrder.customer_phone}</span>
                   </div>
                 )}
                 {selectedOrder.customer_address && (
                   <div className="flex items-start gap-1.5 text-neutral-700 text-xs">
                     <MapPinIcon className="size-3.5 text-neutral-400 shrink-0 mt-0.5" />
-                    <span>{selectedOrder.customer_address}</span>
+                    <span className="break-words">{selectedOrder.customer_address}</span>
                   </div>
                 )}
               </div>
 
-              {/* Bảng mặt hàng cần chuẩn bị */}
-              <div className="rounded-lg border overflow-hidden">
+              {/* MOBILE VIEW: Danh sách mặt hàng dạng thẻ gọn đẹp, không bị cắt ngang */}
+              <div className="space-y-2 sm:hidden">
+                <div className="text-xs font-semibold text-neutral-700">
+                  Mặt hàng cần chuẩn bị ({selectedOrder.items.length}):
+                </div>
+                {selectedOrder.items.map((item, idx) => {
+                  const pack = getPackInfo(item);
+                  const specText = formatPackingSpecSummary(
+                    item.packing_spec,
+                    item.pack_size,
+                    item.pack_unit,
+                    item.item_unit,
+                  );
+                  return (
+                    <div
+                      key={item.id}
+                      className="rounded-lg border bg-white p-3 space-y-2 shadow-2xs"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-neutral-900 break-words">
+                            {idx + 1}. {item.commercial_name || item.item_name}
+                          </p>
+                          {item.commercial_name &&
+                            item.commercial_name !== item.item_name && (
+                              <p className="text-[11px] text-muted-foreground break-words">
+                                Nội bộ: {item.item_name} ({item.item_code})
+                              </p>
+                            )}
+                        </div>
+                        {specText && (
+                          <span className="shrink-0 rounded bg-blue-50 border border-blue-200 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
+                            {specText}
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 pt-2 border-t text-xs">
+                        <div>
+                          <span className="text-muted-foreground block text-[11px]">
+                            Số kiện đóng gói:
+                          </span>
+                          <span className="font-bold text-emerald-700 text-sm">
+                            {pack.count !== null ? `${pack.count} ${pack.unit}` : "—"}
+                          </span>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-muted-foreground block text-[11px]">
+                            Tổng trọng lượng:
+                          </span>
+                          <span className="font-bold text-neutral-900 text-sm">
+                            {formatNumber(item.quantity)} {item.item_unit}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* DESKTOP VIEW: Bảng mặt hàng cần chuẩn bị */}
+              <div className="hidden sm:block rounded-lg border overflow-hidden">
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-neutral-50">
@@ -412,7 +499,7 @@ export function ProductionSalesOrdersView({
                   </TableHeader>
                   <TableBody>
                     {selectedOrder.items.map((item, idx) => {
-                      const numPacks = getPackCount(item);
+                      const pack = getPackInfo(item);
                       const specText = formatPackingSpecSummary(
                         item.packing_spec,
                         item.pack_size,
@@ -439,8 +526,8 @@ export function ProductionSalesOrdersView({
                             {specText || "—"}
                           </TableCell>
                           <TableCell className="text-right text-xs sm:text-sm font-bold text-emerald-700">
-                            {numPacks !== null
-                              ? `${numPacks} ${item.pack_unit || "kiện"}`
+                            {pack.count !== null
+                              ? `${pack.count} ${pack.unit}`
                               : "—"}
                           </TableCell>
                           <TableCell className="text-right text-xs sm:text-sm font-bold">
