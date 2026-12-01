@@ -26,12 +26,11 @@ export async function updateSession(request: NextRequest) {
     },
   );
 
-  // getSession() giải mã JWT cục bộ (không gọi mạng) trừ khi token hết hạn cần
-  // refresh. Việc xác thực có thẩm quyền (getUser) vẫn chạy ở tầng render/handler
-  // qua getCurrentUser(), nên middleware chỉ cần kiểm tra phiên để quyết định redirect.
+  // Xác thực trực tiếp qua getUser() (trên VPS chỉ mất <1ms) để tránh vòng lặp
+  // redirect nếu cookie phiên cũ hết hạn hoặc không hợp lệ.
   const {
-    data: { session },
-  } = await supabase.auth.getSession();
+    data: { user },
+  } = await supabase.auth.getUser();
 
   // Giữ lại cookie phiên vừa được refresh khi redirect, nếu không trình duyệt
   // giữ token cũ hết hạn gây lặp redirect / mất phiên khi lưu dữ liệu.
@@ -46,17 +45,22 @@ export async function updateSession(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isLogin = pathname === "/login";
 
-  if (!session && !isLogin) {
+  if (!user && !isLogin) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";
     if (pathname !== "/") {
       url.searchParams.set("next", pathname);
     }
-    return redirectTo(url);
+    const redir = redirectTo(url);
+    // Dọn cookie phiên lỗi (nếu có) để tránh lặp redirect
+    request.cookies.getAll().forEach((c) => {
+      if (c.name.startsWith("sb-")) redir.cookies.delete(c.name);
+    });
+    return redir;
   }
 
-  if (session && isLogin) {
+  if (user && isLogin) {
     const url = request.nextUrl.clone();
     url.pathname = "/";
     url.search = "";
