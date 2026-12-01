@@ -291,7 +291,7 @@ export async function confirmProductionAction(
   },
 ): Promise<FormState> {
   try {
-    await requireProductionWrite();
+    const user = await requireProductionWrite();
 
     if (!orderId) return { status: "error", message: "Lệnh sản xuất không hợp lệ." };
 
@@ -305,7 +305,8 @@ export async function confirmProductionAction(
       payload?.laborCost != null ? Math.max(payload.laborCost, 0) : 0;
     const otherCost =
       payload?.otherCost != null ? Math.max(payload.otherCost, 0) : 0;
-    const note = payload?.note?.trim() || undefined;
+    const rawNote = payload?.note?.trim() || "";
+    const performerTag = `[NV: ${user.name}]`;
 
     if (!isSupabaseConfigured()) {
       demoConfirmOrder({
@@ -314,19 +315,43 @@ export async function confirmProductionAction(
         wasteQuantity: wasteQty,
         laborCost,
         otherCost,
-        note,
+        note: [rawNote, performerTag].filter(Boolean).join(" "),
       });
     } else {
       const supabase = await createSupabaseServerClient();
+      // Lấy ghi chú cũ để không làm mất ghi chú trước đó (VD: "170 KG * 3 MẺ")
+      const { data: existingOrder } = await supabase
+        .from("production_orders")
+        .select("note")
+        .eq("id", orderId)
+        .maybeSingle();
+
       const { error } = await supabase.rpc("confirm_production", {
         p_order_id: orderId,
         p_actual_quantity: actualQty ?? null,
         p_waste_quantity: wasteQty,
         p_labor_cost: laborCost,
         p_other_cost: otherCost,
-        p_note: note ?? null,
+        p_note: rawNote || null,
       });
       if (error) throw new Error(error.message);
+
+      // Lưu nhân viên thực hiện & nghiệm thu vào cột completed_by (nếu có) và tag [NV: ...]
+      const prevNote = (existingOrder?.note ?? "").replace(/\s*\[NV:\s*[^\]]+\]/g, "").trim();
+      const mergedNote = [prevNote, rawNote, performerTag].filter(Boolean).join(" — ").replace(` — ${performerTag}`, ` ${performerTag}`);
+
+      const { error: updateByErr } = await supabase
+        .from("production_orders")
+        .update({ completed_by: user.id, note: mergedNote })
+        .eq("id", orderId);
+
+      if (updateByErr) {
+        // Fallback nếu DB chưa có cột completed_by: chỉ cập nhật note có tag [NV: ...]
+        await supabase
+          .from("production_orders")
+          .update({ note: mergedNote })
+          .eq("id", orderId);
+      }
     }
 
     refreshSanXuat();

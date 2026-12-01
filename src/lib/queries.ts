@@ -361,38 +361,72 @@ type DbOrder = {
   completed_at: string | null;
   note: string | null;
   created_by: string | null;
+  completed_by?: string | null;
   created_at: string;
-  items: { name: string; code: string; unit: string; unit_price?: number | string } | null;
+  items: { name: string; code: string; unit: string; type?: ItemType; unit_price?: number | string } | null;
 };
+
+function extractPerformerFromNote(rawNote: string | null): {
+  cleanNote: string | null;
+  performerName: string | null;
+} {
+  if (!rawNote) return { cleanNote: null, performerName: null };
+  const match = rawNote.match(/\[NV:\s*([^\]]+)\]/);
+  const performerName = match ? match[1].trim() : null;
+  const cleanNote = rawNote.replace(/\s*\[NV:\s*[^\]]+\]/g, "").trim() || null;
+  return { cleanNote, performerName };
+}
 
 export async function getProductionOrders(): Promise<ProductionRow[]> {
   if (!isSupabaseConfigured()) return demoOrders();
 
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase
-    .from("production_orders")
-    .select("*, items(name, code, unit, unit_price)")
-    .order("created_at", { ascending: false });
+  const [{ data, error }, { data: profilesData }] = await Promise.all([
+    supabase
+      .from("production_orders")
+      .select("*, items(name, code, unit, type, unit_price)")
+      .order("created_at", { ascending: false }),
+    supabase.from("profiles").select("id, full_name"),
+  ]);
 
   if (error) {
     if (isMissingTableError(error)) return demoOrders();
     throw new Error(error.message);
   }
 
-  return ((data ?? []) as unknown as DbOrder[]).map((order) => ({
-    ...order,
-    quantity: num(order.quantity),
-    actual_quantity: order.actual_quantity != null ? num(order.actual_quantity) : null,
-    waste_quantity: order.waste_quantity != null ? num(order.waste_quantity) : 0,
-    material_cost: order.material_cost != null ? num(order.material_cost) : 0,
-    labor_cost: order.labor_cost != null ? num(order.labor_cost) : 0,
-    other_cost: order.other_cost != null ? num(order.other_cost) : 0,
-    total_cost: order.total_cost != null ? num(order.total_cost) : 0,
-    unit_cost: order.unit_cost != null ? num(order.unit_cost) : 0,
-    product_name: order.items?.name ?? "—",
-    product_code: order.items?.code ?? "—",
-    product_unit: order.items?.unit ?? "",
-  }));
+  const profileMap = new Map(
+    ((profilesData ?? []) as Array<{ id: string; full_name: string }>).map((p) => [
+      p.id,
+      p.full_name,
+    ]),
+  );
+
+  return ((data ?? []) as unknown as DbOrder[]).map((order) => {
+    const { cleanNote, performerName } = extractPerformerFromNote(order.note);
+    const completedByName =
+      (order.completed_by ? profileMap.get(order.completed_by) : null) ||
+      performerName ||
+      null;
+
+    return {
+      ...order,
+      note: cleanNote,
+      quantity: num(order.quantity),
+      actual_quantity: order.actual_quantity != null ? num(order.actual_quantity) : null,
+      waste_quantity: order.waste_quantity != null ? num(order.waste_quantity) : 0,
+      material_cost: order.material_cost != null ? num(order.material_cost) : 0,
+      labor_cost: order.labor_cost != null ? num(order.labor_cost) : 0,
+      other_cost: order.other_cost != null ? num(order.other_cost) : 0,
+      total_cost: order.total_cost != null ? num(order.total_cost) : 0,
+      unit_cost: order.unit_cost != null ? num(order.unit_cost) : 0,
+      product_name: order.items?.name ?? "—",
+      product_code: order.items?.code ?? "—",
+      product_unit: order.items?.unit ?? "",
+      product_type: order.items?.type,
+      completed_by: order.completed_by ?? null,
+      completed_by_name: completedByName,
+    };
+  });
 }
 
 export async function getProductionCostReport(filter?: {

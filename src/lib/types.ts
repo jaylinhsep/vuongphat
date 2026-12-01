@@ -119,6 +119,9 @@ export type ProductionRow = ProductionOrder & {
   product_name: string;
   product_code: string;
   product_unit: string;
+  product_type?: ItemType;
+  completed_by?: string | null;
+  completed_by_name?: string | null;
 };
 
 export type ProductionCostReportRow = {
