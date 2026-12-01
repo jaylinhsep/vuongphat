@@ -38,9 +38,17 @@ import { initialFormState } from "@/lib/form-state";
 import { ITEM_TYPE_LABELS } from "@/lib/labels";
 import type { InventoryItem, ItemType } from "@/lib/types";
 
-export function ItemFormDialog({ item }: { item?: InventoryItem }) {
+export function ItemFormDialog({
+  item,
+  defaultType = "nguyen_lieu",
+  buttonLabel,
+}: {
+  item?: InventoryItem;
+  defaultType?: ItemType;
+  buttonLabel?: string;
+}) {
   const [open, setOpen] = useState(false);
-  const [type, setType] = useState<ItemType>(item?.type ?? "nguyen_lieu");
+  const [type, setType] = useState<ItemType>(item?.type ?? defaultType);
   const [unit, setUnit] = useState<string>(item?.unit ?? "kg");
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -63,23 +71,23 @@ export function ItemFormDialog({ item }: { item?: InventoryItem }) {
 
   useEffect(() => {
     if (open) {
-      setType(item?.type ?? "nguyen_lieu");
+      setType(item?.type ?? defaultType);
       setUnit(item?.unit ?? "kg");
       setPackingSpecs(getInitialSpecs());
     }
-  }, [open, item, getInitialSpecs]);
+  }, [open, item, defaultType, getInitialSpecs]);
 
   useEffect(() => {
     if (state.status === "success") {
       toast.success(state.message);
       setOpen(false);
       formRef.current?.reset();
-      setType(item?.type ?? "nguyen_lieu");
+      setType(item?.type ?? defaultType);
       setPackingSpecs(getInitialSpecs());
     } else if (state.status === "error") {
       toast.error(state.message);
     }
-  }, [state, item, getInitialSpecs]);
+  }, [state, item, defaultType, getInitialSpecs]);
 
   const updateSpecField = (idx: number, field: keyof PackingSpecOption, val: string | number) => {
     setPackingSpecs((prev) => {
@@ -122,7 +130,7 @@ export function ItemFormDialog({ item }: { item?: InventoryItem }) {
           </Button>
         ) : (
           <Button size="sm">
-            <PlusIcon /> Thêm hàng hóa
+            <PlusIcon /> {buttonLabel || "Thêm hàng hóa"}
           </Button>
         )}
       </DialogTrigger>
