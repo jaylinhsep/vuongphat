@@ -302,25 +302,40 @@ export default async function BanHangPage({
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="w-10 text-center">STT</TableHead>
-                      <TableHead className="w-32">Đơn hàng</TableHead>
-                      <TableHead className="w-44">Khách hàng</TableHead>
+                      <TableHead className="w-10 text-center">In</TableHead>
+                      <TableHead className="w-28">Đơn hàng</TableHead>
+                      <TableHead className="w-40">Khách hàng</TableHead>
                       <TableHead>Mặt hàng bán</TableHead>
-                      <TableHead className="w-36 text-right">Tiền hàng</TableHead>
-                      <TableHead className="w-32 text-center">Trạng thái</TableHead>
-                      <TableHead className="w-56 text-right">Thao tác</TableHead>
+                      <TableHead className="w-32 text-right">Tiền hàng</TableHead>
+                      <TableHead className="w-28 text-center">Trạng thái</TableHead>
+                      <TableHead className="text-right">Thao tác</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {orders.map((order, idx) => {
+                    {orders.map((order) => {
                       const remaining = Math.max(
                         order.total_amount - order.paid_amount,
                         0,
                       );
                       return (
                         <TableRow key={order.id} className="hover:bg-neutral-50/70">
-                          <TableCell className="text-center font-mono text-xs text-neutral-400 py-3">
-                            {idx + 1}
+                          <TableCell className="text-center px-2 py-3">
+                            <Button
+                              asChild
+                              size="icon-sm"
+                              variant="ghost"
+                              className="size-8 text-neutral-600 hover:text-primary"
+                            >
+                              <a
+                                href={`/ban-hang/in-phieu/${order.id}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title="In phiếu xuất kho kiêm giao hàng"
+                                aria-label="In phiếu xuất kho kiêm giao hàng"
+                              >
+                                <PrinterIcon className="size-4" />
+                              </a>
+                            </Button>
                           </TableCell>
                           <TableCell className="py-3 whitespace-nowrap">
                             <span className="font-mono text-xs font-bold text-neutral-900 block">
@@ -330,7 +345,7 @@ export default async function BanHangPage({
                               {formatDate(order.order_date)}
                             </span>
                           </TableCell>
-                          <TableCell className="py-3">
+                          <TableCell className="py-3 whitespace-normal">
                             <p className="font-semibold text-xs text-neutral-900 leading-tight">
                               {order.customer_name}
                             </p>
@@ -340,7 +355,7 @@ export default async function BanHangPage({
                               </p>
                             )}
                           </TableCell>
-                          <TableCell className="text-xs py-3">
+                          <TableCell className="text-xs py-3 whitespace-normal">
                             <div className="space-y-0.5">
                               {order.items.map((item) => (
                                 <div key={item.id} className="leading-snug text-neutral-700">
@@ -388,18 +403,6 @@ export default async function BanHangPage({
                           </TableCell>
                           <TableCell className="text-right py-3 whitespace-nowrap">
                             <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                              <Button asChild size="sm" variant="outline" className="h-7.5 px-2 text-xs">
-                                <a
-                                  href={`/ban-hang/in-phieu/${order.id}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  title="In phiếu xuất kho kiêm giao hàng"
-                                >
-                                  <PrinterIcon className="h-3.5 w-3.5 mr-1" />
-                                  In phiếu
-                                </a>
-                              </Button>
-
                               {isAdmin && order.status === "cho_xac_nhan" && (
                                 <EditSalesOrderDialog
                                   order={order}

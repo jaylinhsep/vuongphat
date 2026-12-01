@@ -232,22 +232,21 @@ export function ProductionSalesOrdersView({
                 })}
               </div>
 
-              {/* DESKTOP VIEW: Table */}
+              {/* DESKTOP VIEW: Table tối ưu vừa khít màn hình, icon In ở đầu dòng */}
               <div className="hidden sm:block overflow-x-auto border-t sm:border-y sm:rounded-md sm:border">
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-neutral-50/80">
-                      <TableHead className="w-12 text-center">STT</TableHead>
-                      <TableHead>Mã đơn</TableHead>
-                      <TableHead>Ngày giao</TableHead>
+                      <TableHead className="w-10 text-center">In</TableHead>
+                      <TableHead className="w-36">Đơn hàng / Giao</TableHead>
                       <TableHead>Khách hàng & Địa chỉ</TableHead>
-                      <TableHead>Mặt hàng cần giao (Số lượng)</TableHead>
-                      <TableHead className="text-center">Trạng thái</TableHead>
-                      <TableHead className="text-center">Thao tác</TableHead>
+                      <TableHead>Mặt hàng cần giao</TableHead>
+                      <TableHead className="w-28 text-center">Trạng thái</TableHead>
+                      <TableHead className="w-24 text-center">Chi tiết</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {orders.map((order, idx) => {
+                    {orders.map((order) => {
                       const targetDate = order.delivery_date || order.order_date;
                       const isToday = targetDate === todayIso;
                       const isTomorrow = targetDate === tomorrowIso;
@@ -258,40 +257,58 @@ export function ProductionSalesOrdersView({
                           onClick={() => setSelectedOrder(order)}
                           className="hover:bg-blue-50/40 cursor-pointer transition-colors"
                         >
-                          <TableCell className="text-center text-neutral-500">
-                            {idx + 1}
-                          </TableCell>
-                          <TableCell className="font-mono font-bold text-xs text-neutral-900">
-                            {order.code}
+                          <TableCell
+                            className="text-center px-2"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <Button
+                              asChild
+                              size="icon-sm"
+                              variant="ghost"
+                              className="size-8 text-blue-700 hover:bg-blue-50"
+                            >
+                              <a
+                                href={`/ban-hang/in-phieu/${order.id}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title="In phiếu giao hàng"
+                                aria-label="In phiếu giao hàng"
+                              >
+                                <PrinterIcon className="size-4" />
+                              </a>
+                            </Button>
                           </TableCell>
                           <TableCell className="text-xs whitespace-nowrap">
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-semibold text-neutral-900">
+                            <span className="font-mono font-bold text-neutral-900 block">
+                              {order.code}
+                            </span>
+                            <div className="flex items-center gap-1 mt-0.5">
+                              <span className="text-[11px] text-neutral-500">
                                 {formatDate(targetDate)}
                               </span>
                               {isToday && (
-                                <span className="rounded bg-rose-100 text-rose-700 px-1.5 py-0.5 text-[10px] font-bold">
+                                <span className="rounded bg-rose-100 text-rose-700 px-1 py-0.2 text-[10px] font-bold">
                                   Hôm nay
                                 </span>
                               )}
                               {isTomorrow && (
-                                <span className="rounded bg-amber-100 text-amber-800 px-1.5 py-0.5 text-[10px] font-bold">
+                                <span className="rounded bg-amber-100 text-amber-800 px-1 py-0.2 text-[10px] font-bold">
                                   Ngày mai
                                 </span>
                               )}
                             </div>
                           </TableCell>
-                          <TableCell className="text-xs max-w-[260px]">
-                            <div className="font-bold text-neutral-900">
+                          <TableCell className="text-xs whitespace-normal max-w-[230px]">
+                            <div className="font-bold text-neutral-900 leading-snug">
                               {order.customer_name}
                             </div>
                             {order.customer_address && (
-                              <div className="text-neutral-500 text-[11px] truncate">
+                              <div className="text-neutral-500 text-[11px] line-clamp-2 mt-0.5">
                                 {order.customer_address}
                               </div>
                             )}
                           </TableCell>
-                          <TableCell className="text-xs space-y-1">
+                          <TableCell className="text-xs whitespace-normal space-y-1">
                             {order.items.map((item) => {
                               const numPacks = getPackCount(item);
                               const specText = formatPackingSpecSummary(
@@ -311,7 +328,7 @@ export function ProductionSalesOrdersView({
                                     {formatNumber(item.quantity)} {item.item_unit}
                                   </span>
                                   {(specText || numPacks !== null) && (
-                                    <span className="text-[11px] text-emerald-800 ml-1.5 font-medium bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
+                                    <span className="text-[11px] text-emerald-800 ml-1.5 font-medium bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200 inline-block">
                                       {numPacks !== null
                                         ? `~ ${numPacks} ${item.pack_unit || "thùng"}`
                                         : ""}
@@ -322,40 +339,23 @@ export function ProductionSalesOrdersView({
                               );
                             })}
                           </TableCell>
-                          <TableCell className="text-center">
+                          <TableCell className="text-center whitespace-nowrap">
                             <SalesOrderStatusBadge status={order.status} />
                           </TableCell>
                           <TableCell
-                            className="text-center"
+                            className="text-center whitespace-nowrap"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            <div className="flex items-center justify-center gap-1.5">
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                className="h-7.5 px-2 text-xs"
-                                onClick={() => setSelectedOrder(order)}
-                              >
-                                <EyeIcon className="h-3.5 w-3.5 mr-1" />
-                                Chi tiết
-                              </Button>
-                              <Button
-                                asChild
-                                size="sm"
-                                variant="outline"
-                                className="h-7.5 px-2 text-xs text-blue-700 border-blue-200 hover:bg-blue-50"
-                              >
-                                <a
-                                  href={`/ban-hang/in-phieu/${order.id}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                >
-                                  <PrinterIcon className="h-3.5 w-3.5 mr-1" />
-                                  In phiếu
-                                </a>
-                              </Button>
-                            </div>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-7.5 px-2 text-xs"
+                              onClick={() => setSelectedOrder(order)}
+                            >
+                              <EyeIcon className="h-3.5 w-3.5 mr-1" />
+                              Chi tiết
+                            </Button>
                           </TableCell>
                         </TableRow>
                       );

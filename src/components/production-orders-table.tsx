@@ -447,14 +447,15 @@ export function ProductionOrdersTable({
               })}
             </div>
 
-            {/* DESKTOP VIEW: Table */}
+            {/* DESKTOP VIEW: Table tối ưu vừa khít màn hình, không kéo ngang */}
             <div className="hidden sm:block overflow-x-auto border-t sm:border-y sm:rounded-md sm:border">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Mã lệnh</TableHead>
+                    <TableHead className="w-10 text-center">In</TableHead>
+                    <TableHead className="w-28">Mã lệnh</TableHead>
                     <TableHead>Sản phẩm / Loại</TableHead>
-                    <TableHead className="text-right">
+                    <TableHead className="text-right w-24">
                       <button
                         type="button"
                         onClick={() => toggleSort("quantity")}
@@ -464,17 +465,17 @@ export function ProductionOrdersTable({
                         <SortIcon active={sortKey === "quantity"} dir={sortDir} />
                       </button>
                     </TableHead>
-                    <TableHead>
+                    <TableHead className="w-28">
                       <button
                         type="button"
                         onClick={() => toggleSort("planned_date")}
                         className="inline-flex items-center gap-1 font-medium hover:text-foreground cursor-pointer"
                       >
-                        Ngày kế hoạch
+                        Ngày KH
                         <SortIcon active={sortKey === "planned_date"} dir={sortDir} />
                       </button>
                     </TableHead>
-                    <TableHead>
+                    <TableHead className="w-32">
                       <button
                         type="button"
                         onClick={() => toggleSort("status")}
@@ -485,20 +486,18 @@ export function ProductionOrdersTable({
                       </button>
                     </TableHead>
                     {!isProductionRole && (
-                      <TableHead>
+                      <TableHead className="w-36">
                         <button
                           type="button"
                           onClick={() => toggleSort("performer")}
                           className="inline-flex items-center gap-1 font-medium hover:text-foreground cursor-pointer"
                         >
-                          Nhân viên thực hiện
+                          Nhân viên
                           <SortIcon active={sortKey === "performer"} dir={sortDir} />
                         </button>
                       </TableHead>
                     )}
-                    <TableHead>Hoàn thành lúc</TableHead>
-                    <TableHead>Ghi chú</TableHead>
-                    <TableHead className="text-center">In lệnh</TableHead>
+                    <TableHead className="max-w-[140px]">Ghi chú</TableHead>
                     <TableHead className="text-right">Thao tác</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -509,12 +508,30 @@ export function ProductionOrdersTable({
                       !bomProductIds.has(order.product_id);
                     return (
                       <TableRow key={order.id}>
-                        <TableCell className="font-mono text-xs">
+                        <TableCell className="text-center px-2">
+                          <Button
+                            asChild
+                            size="icon-sm"
+                            variant="ghost"
+                            className="size-8 text-neutral-600 hover:text-primary"
+                          >
+                            <a
+                              href={`/san-xuat/in-lenh/${order.id}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="In lệnh sản xuất"
+                              aria-label="In lệnh sản xuất"
+                            >
+                              <PrinterIcon className="size-4" />
+                            </a>
+                          </Button>
+                        </TableCell>
+                        <TableCell className="font-mono text-xs whitespace-nowrap">
                           {order.code}
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="whitespace-normal min-w-[160px]">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <p className="font-medium">{order.product_name}</p>
+                            <p className="font-medium leading-snug">{order.product_name}</p>
                             {order.product_type && (
                               <ItemTypeBadge type={order.product_type} />
                             )}
@@ -528,7 +545,7 @@ export function ProductionOrdersTable({
                             </p>
                           )}
                         </TableCell>
-                        <TableCell className="text-right font-medium">
+                        <TableCell className="text-right font-medium whitespace-nowrap">
                           {order.status === "hoan_thanh" &&
                           order.actual_quantity != null ? (
                             <>
@@ -553,14 +570,19 @@ export function ProductionOrdersTable({
                             </>
                           )}
                         </TableCell>
-                        <TableCell className="text-muted-foreground">
+                        <TableCell className="text-muted-foreground whitespace-nowrap text-xs">
                           {formatDate(order.planned_date)}
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="whitespace-nowrap">
                           <ProductionStatusBadge status={order.status} />
+                          {order.completed_at && (
+                            <span className="block text-[10px] text-muted-foreground mt-0.5">
+                              {formatDateTime(order.completed_at)}
+                            </span>
+                          )}
                         </TableCell>
                         {!isProductionRole && (
-                          <TableCell>
+                          <TableCell className="whitespace-nowrap">
                             {order.completed_by_name ? (
                               <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800 border border-emerald-200">
                                 <UserCheckIcon className="size-3" />
@@ -571,32 +593,14 @@ export function ProductionOrdersTable({
                             )}
                           </TableCell>
                         )}
-                        <TableCell className="text-muted-foreground">
-                          {formatDateTime(order.completed_at)}
-                        </TableCell>
-                        <TableCell className="max-w-[200px] truncate text-muted-foreground">
+                        <TableCell
+                          className="max-w-[140px] truncate text-xs text-muted-foreground"
+                          title={order.note ?? undefined}
+                        >
                           {order.note ?? "—"}
                         </TableCell>
-                        <TableCell className="text-center">
-                          <Button
-                            asChild
-                            size="sm"
-                            variant="outline"
-                            className="h-8 px-2 text-xs"
-                          >
-                            <a
-                              href={`/san-xuat/in-lenh/${order.id}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              title="In lệnh sản xuất"
-                            >
-                              <PrinterIcon className="h-3.5 w-3.5 mr-1" />
-                              In lệnh
-                            </a>
-                          </Button>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex items-center justify-end gap-1.5">
+                        <TableCell className="text-right whitespace-nowrap">
+                          <div className="flex items-center justify-end gap-1">
                             {order.status === "cho_xac_nhan" ? (
                               <ConfirmOrderButton
                                 orderId={order.id}
