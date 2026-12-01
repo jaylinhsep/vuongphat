@@ -1,4 +1,4 @@
-import { getStandardWorkingDaysInMonth } from "@/lib/format";
+import { calculateEffectiveWorkDays, getStandardWorkingDaysInMonth } from "@/lib/format";
 import type {
   Attendance,
   AttendanceRow,
@@ -1512,11 +1512,14 @@ export function demoDeleteAttendance(id: string): void {
 
 export function demoAttendanceSummary(period: string): AttendanceSummary[] {
   const state = db();
-  const map = new Map<string, number>();
+  const standardDays = getStandardWorkingDaysInMonth(period);
+  const map = new Map<string, Array<{ work_date: string; days: number }>>();
 
   for (const att of state.attendance) {
     if (att.work_date.startsWith(period)) {
-      map.set(att.employee_id, (map.get(att.employee_id) ?? 0) + att.days);
+      const list = map.get(att.employee_id) ?? [];
+      list.push({ work_date: att.work_date, days: att.days });
+      map.set(att.employee_id, list);
     }
   }
 
@@ -1526,17 +1529,19 @@ export function demoAttendanceSummary(period: string): AttendanceSummary[] {
       employee_id: e.id,
       full_name: e.full_name,
       job_title: e.job_title,
-      total_days: map.get(e.id) ?? 0,
+      total_days: calculateEffectiveWorkDays(standardDays, map.get(e.id) ?? []),
     }))
     .sort((a, b) => a.full_name.localeCompare(b.full_name, "vi"));
 }
 
 export function demoPayroll(period: string): PayrollRow[] {
   const state = db();
-  const attMap = new Map<string, number>();
+  const attMap = new Map<string, Array<{ work_date: string; days: number }>>();
   for (const att of state.attendance) {
     if (att.work_date.startsWith(period)) {
-      attMap.set(att.employee_id, (attMap.get(att.employee_id) ?? 0) + att.days);
+      const list = attMap.get(att.employee_id) ?? [];
+      list.push({ work_date: att.work_date, days: att.days });
+      attMap.set(att.employee_id, list);
     }
   }
 
@@ -1552,7 +1557,10 @@ export function demoPayroll(period: string): PayrollRow[] {
   return state.employees
     .filter((e) => e.active)
     .map((e) => {
-      const total_days = attMap.get(e.id) ?? 0;
+      const total_days = calculateEffectiveWorkDays(
+        standardDays,
+        attMap.get(e.id) ?? [],
+      );
       const monthly_salary = e.daily_wage;
       const actual_daily_wage = Math.round(monthly_salary / standardDays);
       const base_salary = Math.round((monthly_salary * total_days) / standardDays);

@@ -25,6 +25,7 @@ import {
   currentPeriod,
   formatDate,
   formatQuantity,
+  getStandardWorkingDaysInMonth,
   periodLabel,
 } from "@/lib/format";
 import { CAN_ACCESS } from "@/lib/labels";
@@ -52,13 +53,14 @@ export default async function ChamCongPage({
     getEmployees(),
   ]);
   const activeEmployees = employees.filter((employee) => employee.active);
+  const standardDays = getStandardWorkingDaysInMonth(period);
   const totalDays = summary.reduce((total, row) => total + row.total_days, 0);
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Chấm công"
-        description={`Ghi nhận ngày công theo tháng làm cơ sở tính lương (${periodLabel(period)}).`}
+        title="Chấm công & Nghỉ phép"
+        description={`Tự động tính đủ ${standardDays} ngày công chuẩn trong ${periodLabel(period)} (trừ Chủ Nhật). Chỉ cần nhập khi có nhân viên xin nghỉ phép hoặc tăng ca.`}
       >
         <PeriodSelector period={period} basePath="/nhan-su/cham-cong" />
       </PageHeader>
@@ -70,13 +72,13 @@ export default async function ChamCongPage({
           icon={CalendarCheckIcon}
         />
         <StatCard
-          label="Nhân viên có ngày công"
-          value={String(summary.length)}
+          label="Nhân viên tính công"
+          value={`${summary.length} (chuẩn ${standardDays} ngày)`}
           icon={UsersIcon}
           tone="emerald"
         />
         <StatCard
-          label="Bản ghi chấm công"
+          label="Lượt nghỉ / điều chỉnh"
           value={String(attendance.length)}
           icon={ClipboardListIcon}
           tone="amber"
@@ -86,11 +88,10 @@ export default async function ChamCongPage({
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <CalendarCheckIcon className="size-4 text-primary" /> Ghi chấm công
+            <CalendarCheckIcon className="size-4 text-primary" /> Ghi nhận nghỉ phép / điều chỉnh công
           </CardTitle>
           <CardDescription>
-            Mỗi nhân viên chỉ có một bản ghi cho mỗi ngày; ghi lại sẽ cập nhật bản
-            ghi cũ.
+            Mặc định toàn bộ nhân viên được chấm đủ {standardDays} công. Chỉ nhập vào đây khi nhân viên xin nghỉ phép (số công = 0 hoặc 0.5) hoặc làm thêm.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -102,7 +103,7 @@ export default async function ChamCongPage({
         <CardHeader>
           <CardTitle>Tổng hợp ngày công — {periodLabel(period)}</CardTitle>
           <CardDescription>
-            Tổng ngày công của từng nhân viên trong kỳ đã chọn.
+            Mặc định đủ {standardDays} công chuẩn (trừ Chủ Nhật), tự động trừ khi có ngày nghỉ phép.
           </CardDescription>
         </CardHeader>
         <CardContent className="px-0">
@@ -112,31 +113,48 @@ export default async function ChamCongPage({
                 <TableRow>
                   <TableHead>Nhân viên</TableHead>
                   <TableHead>Chức danh</TableHead>
-                  <TableHead className="text-right">Tổng ngày công</TableHead>
+                  <TableHead className="text-right">Công chuẩn</TableHead>
+                  <TableHead className="text-right">Tổng ngày công thực tế</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {summary.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={3}
+                      colSpan={4}
                       className="py-10 text-center text-sm text-muted-foreground"
                     >
-                      Chưa có ngày công nào trong kỳ này.
+                      Chưa có nhân viên đang hoạt động trong kỳ này.
                     </TableCell>
                   </TableRow>
                 ) : (
-                  summary.map((row) => (
-                    <TableRow key={row.employee_id}>
-                      <TableCell className="font-medium">{row.full_name}</TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {row.job_title ?? "—"}
-                      </TableCell>
-                      <TableCell className="text-right font-semibold">
-                        {formatQuantity(row.total_days)}
-                      </TableCell>
-                    </TableRow>
-                  ))
+                  summary.map((row) => {
+                    const diff = Math.round((row.total_days - standardDays) * 100) / 100;
+                    return (
+                      <TableRow key={row.employee_id}>
+                        <TableCell className="font-medium">{row.full_name}</TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {row.job_title ?? "—"}
+                        </TableCell>
+                        <TableCell className="text-right text-muted-foreground">
+                          {standardDays}
+                        </TableCell>
+                        <TableCell className="text-right font-semibold">
+                          <span>{formatQuantity(row.total_days)}</span>
+                          {diff < 0 && (
+                            <span className="ml-1.5 text-xs font-normal text-rose-600">
+                              (Nghỉ {formatQuantity(Math.abs(diff))})
+                            </span>
+                          )}
+                          {diff > 0 && (
+                            <span className="ml-1.5 text-xs font-normal text-emerald-600">
+                              (+{formatQuantity(diff)} tăng ca)
+                            </span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
                 )}
               </TableBody>
             </Table>
@@ -146,9 +164,9 @@ export default async function ChamCongPage({
 
       <Card>
         <CardHeader>
-          <CardTitle>Chi tiết chấm công</CardTitle>
+          <CardTitle>Lịch sử nghỉ phép / điều chỉnh công</CardTitle>
           <CardDescription>
-            {attendance.length} bản ghi trong kỳ đã chọn.
+            {attendance.length} lượt ghi nhận trong kỳ đã chọn.
           </CardDescription>
         </CardHeader>
         <CardContent className="px-0">

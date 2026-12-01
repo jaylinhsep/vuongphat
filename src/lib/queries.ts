@@ -23,7 +23,7 @@ import {
   demoSuppliers,
   demoTasks,
 } from "@/lib/demo/store";
-import { getStandardWorkingDaysInMonth, lastMonths, monthKey, periodBounds, startOfMonthISO, todayISO } from "@/lib/format";
+import { calculateEffectiveWorkDays, getStandardWorkingDaysInMonth, lastMonths, monthKey, periodBounds, startOfMonthISO, todayISO } from "@/lib/format";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient, isAdminConfigured } from "@/lib/supabase/admin";
 import type {
@@ -665,40 +665,51 @@ export async function getAttendanceSummary(
 
   const supabase = await createSupabaseServerClient();
   const { from, to } = periodBounds(period);
-  const { data, error } = await supabase
-    .from("attendance")
-    .select(
-      "employee_id, days, employee:profiles!attendance_employee_id_fkey(full_name, job_title)",
-    )
-    .gte("work_date", from)
-    .lte("work_date", to);
+  const standardDays = getStandardWorkingDaysInMonth(period);
 
-  if (error) throw new Error(error.message);
+  const [{ data: employeesData, error: empErr }, { data: attData, error: attErr }] =
+    await Promise.all([
+      supabase
+        .from("profiles")
+        .select("id, full_name, job_title")
+        .eq("active", true)
+        .order("full_name"),
+      supabase
+        .from("attendance")
+        .select("employee_id, work_date, days")
+        .gte("work_date", from)
+        .lte("work_date", to),
+    ]);
 
-  const rows = (data ?? []) as unknown as Array<{
+  if (empErr) throw new Error(empErr.message);
+  if (attErr) throw new Error(attErr.message);
+
+  const recordsByEmp = new Map<string, Array<{ work_date: string; days: number }>>();
+  for (const row of (attData ?? []) as Array<{
     employee_id: string;
+    work_date: string;
     days: number | string;
-    employee: { full_name: string; job_title: string | null } | null;
-  }>;
-
-  const map = new Map<string, AttendanceSummary>();
-  for (const row of rows) {
-    const existing = map.get(row.employee_id);
-    if (existing) {
-      existing.total_days += num(row.days);
-    } else {
-      map.set(row.employee_id, {
-        employee_id: row.employee_id,
-        full_name: row.employee?.full_name ?? "—",
-        job_title: row.employee?.job_title ?? null,
-        total_days: num(row.days),
-      });
-    }
+  }>) {
+    const list = recordsByEmp.get(row.employee_id) ?? [];
+    list.push({ work_date: row.work_date, days: num(row.days) });
+    recordsByEmp.set(row.employee_id, list);
   }
 
-  return Array.from(map.values()).sort((a, b) =>
-    a.full_name.localeCompare(b.full_name, "vi"),
-  );
+  return ((employeesData ?? []) as Array<{
+    id: string;
+    full_name: string;
+    job_title: string | null;
+  }>)
+    .map((emp) => ({
+      employee_id: emp.id,
+      full_name: emp.full_name,
+      job_title: emp.job_title,
+      total_days: calculateEffectiveWorkDays(
+        standardDays,
+        recordsByEmp.get(emp.id) ?? [],
+      ),
+    }))
+    .sort((a, b) => a.full_name.localeCompare(b.full_name, "vi"));
 }
 
 type DbPayroll = Omit<
@@ -716,15 +727,35 @@ export async function getPayroll(period: string): Promise<PayrollRow[]> {
   if (!isSupabaseConfigured()) return demoPayroll(period);
 
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase.rpc("calculate_payroll", {
-    p_period: period,
-  });
-  if (error) throw new Error(error.message);
-
+  const { from, to } = periodBounds(period);
   const standardDays = getStandardWorkingDaysInMonth(period);
 
+  const [{ data, error }, { data: attData }] = await Promise.all([
+    supabase.rpc("calculate_payroll", { p_period: period }),
+    supabase
+      .from("attendance")
+      .select("employee_id, work_date, days")
+      .gte("work_date", from)
+      .lte("work_date", to),
+  ]);
+  if (error) throw new Error(error.message);
+
+  const recordsByEmp = new Map<string, Array<{ work_date: string; days: number }>>();
+  for (const att of (attData ?? []) as Array<{
+    employee_id: string;
+    work_date: string;
+    days: number | string;
+  }>) {
+    const list = recordsByEmp.get(att.employee_id) ?? [];
+    list.push({ work_date: att.work_date, days: num(att.days) });
+    recordsByEmp.set(att.employee_id, list);
+  }
+
   return ((data ?? []) as unknown as DbPayroll[]).map((row) => {
-    const totalDays = num(row.total_days);
+    const totalDays = calculateEffectiveWorkDays(
+      standardDays,
+      recordsByEmp.get(row.employee_id) ?? [],
+    );
     const monthlySalary = num(row.daily_wage);
     const actualDailyWage = Math.round(monthlySalary / standardDays);
     const baseSalary = Math.round((monthlySalary * totalDays) / standardDays);

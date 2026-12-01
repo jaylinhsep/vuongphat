@@ -105,6 +105,30 @@ export function getStandardWorkingDaysInMonth(period: string): number {
   return workingDays || 26;
 }
 
+/**
+ * Tính ngày công thực tế dựa trên nguyên tắc:
+ * - Mặc định nhân viên đi làm đủ `standardDays` ngày trong tháng (trừ Chủ Nhật).
+ * - Khi có bản ghi chấm công trong bảng `attendance`:
+ *   + Ngày thường: mặc định đã tính 1 công -> cộng bù (days - 1).
+ *     (VD: nghỉ cả ngày days=0 -> trừ 1 công; nghỉ nửa ngày days=0.5 -> trừ 0.5 công; tăng ca days=2 -> +1 công).
+ *   + Chủ Nhật: mặc định 0 công -> cộng thêm đúng `days`.
+ */
+export function calculateEffectiveWorkDays(
+  standardDays: number,
+  records: Array<{ work_date: string; days: number }>,
+): number {
+  let total = standardDays;
+  for (const rec of records) {
+    const dayOfWeek = new Date(`${rec.work_date}T00:00:00`).getDay();
+    if (dayOfWeek === 0) {
+      total += rec.days;
+    } else {
+      total += rec.days - 1;
+    }
+  }
+  return Math.max(0, Math.round(total * 100) / 100);
+}
+
 export function periodBounds(period: string): { from: string; to: string } {
   const [year, month] = period.split("-").map(Number);
   const lastDay = new Date(year, month, 0).getDate();
