@@ -7,7 +7,6 @@ import {
 } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { PeriodSelector } from "@/components/period-selector";
-import { StatCard } from "@/components/stat-card";
 import {
   Card,
   CardContent,
@@ -167,38 +166,60 @@ export default async function LuongCuaToiPage({
         <PeriodSelector period={period} basePath="/luong-cua-toi" />
       </PageHeader>
 
-      {/* 4 thẻ thống kê tối ưu 2x2 trên Mobile */}
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label="Ngày công"
-          value={`${formatQuantity(payroll.total_days)} / ${payroll.standard_days}`}
-          hint={`Lương ngày: ${formatCurrency(payroll.daily_wage)}`}
-          icon={CalendarCheckIcon}
-          tone="emerald"
-        />
-        <StatCard
-          label="Lương tháng"
-          value={formatCurrency(payroll.monthly_salary)}
-          hint={`Công chuẩn ${payroll.standard_days} ngày`}
-          icon={BanknoteIcon}
-        />
-        <StatCard
-          label="Phụ cấp / Thưởng"
-          value={
-            (payroll.total_adjustments >= 0 ? "+" : "−") +
-            formatCurrency(Math.abs(payroll.total_adjustments))
-          }
-          hint={`${payroll.adjustments.length} khoản`}
-          icon={GiftIcon}
-          tone="amber"
-        />
-        <StatCard
-          label="Thực lãnh"
-          value={formatCurrency(payroll.net_salary)}
-          hint={`Lương công: ${formatCurrency(payroll.base_salary)}`}
-          icon={WalletIcon}
-          tone="emerald"
-        />
+      {/* 4 thẻ thống kê tối ưu hiển thị trọn vẹn số tiền trên Mobile */}
+      <div className="grid gap-2.5 sm:gap-4 grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-xl border bg-card p-3 sm:p-4 shadow-2xs space-y-1">
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span className="font-medium">Ngày công</span>
+            <CalendarCheckIcon className="size-4 text-emerald-600 shrink-0" />
+          </div>
+          <p className="text-lg sm:text-2xl font-bold text-neutral-900 tracking-tight">
+            {formatQuantity(payroll.total_days)} / {payroll.standard_days}
+          </p>
+          <p className="text-[11px] text-muted-foreground">
+            Lương ngày: {formatCurrency(payroll.daily_wage)}
+          </p>
+        </div>
+
+        <div className="rounded-xl border bg-card p-3 sm:p-4 shadow-2xs space-y-1">
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span className="font-medium">Lương tháng</span>
+            <BanknoteIcon className="size-4 text-primary shrink-0" />
+          </div>
+          <p className="text-base sm:text-2xl font-bold text-neutral-900 tracking-tight whitespace-nowrap">
+            {formatCurrency(payroll.monthly_salary)}
+          </p>
+          <p className="text-[11px] text-muted-foreground">
+            Công chuẩn {payroll.standard_days} ngày
+          </p>
+        </div>
+
+        <div className="rounded-xl border bg-card p-3 sm:p-4 shadow-2xs space-y-1">
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span className="font-medium">Phụ cấp / Thưởng</span>
+            <GiftIcon className="size-4 text-amber-600 shrink-0" />
+          </div>
+          <p className="text-base sm:text-2xl font-bold text-neutral-900 tracking-tight whitespace-nowrap">
+            {(payroll.total_adjustments >= 0 ? "+" : "−") +
+              formatCurrency(Math.abs(payroll.total_adjustments))}
+          </p>
+          <p className="text-[11px] text-muted-foreground">
+            {payroll.adjustments.length} khoản
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 sm:p-4 shadow-2xs space-y-1">
+          <div className="flex items-center justify-between text-xs text-emerald-800">
+            <span className="font-semibold">Thực lãnh</span>
+            <WalletIcon className="size-4 text-emerald-600 shrink-0" />
+          </div>
+          <p className="text-base sm:text-2xl font-bold text-emerald-700 tracking-tight whitespace-nowrap">
+            {formatCurrency(payroll.net_salary)}
+          </p>
+          <p className="text-[11px] text-emerald-700/80">
+            Lương công: {formatCurrency(payroll.base_salary)}
+          </p>
+        </div>
       </div>
 
       {/* Lịch chấm công theo tháng */}
