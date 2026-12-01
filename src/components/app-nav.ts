@@ -49,6 +49,12 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: ListTodo,
         allowed: CAN_ACCESS.myTasks,
       },
+      {
+        href: "/luong-cua-toi",
+        label: "Bảng lương của tôi",
+        icon: Banknote,
+        allowed: CAN_ACCESS.myPayroll,
+      },
     ],
   },
   {

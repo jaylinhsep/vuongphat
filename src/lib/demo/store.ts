@@ -1584,6 +1584,48 @@ export function demoPayroll(period: string): PayrollRow[] {
     .sort((a, b) => a.full_name.localeCompare(b.full_name, "vi"));
 }
 
+export function demoMyPayroll(period: string) {
+  const state = db();
+  const emp = state.employees[0];
+  const standardDays = getStandardWorkingDaysInMonth(period);
+  if (!emp) return null;
+
+  const attendance_records = state.attendance
+    .filter((a) => a.employee_id === emp.id && a.work_date.startsWith(period))
+    .map((a) => ({ id: a.id, work_date: a.work_date, days: a.days, note: a.note }));
+
+  const adjustments = state.adjustments
+    .filter((a) => a.employee_id === emp.id && a.period === period)
+    .map((a) => ({
+      id: a.id,
+      amount: a.amount,
+      description: a.description,
+      created_at: a.created_at,
+    }));
+
+  const totalDays = calculateEffectiveWorkDays(standardDays, attendance_records);
+  const monthlySalary = emp.daily_wage;
+  const dailyWage = Math.round(monthlySalary / standardDays);
+  const baseSalary = Math.round((monthlySalary * totalDays) / standardDays);
+  const totalAdjustments = adjustments.reduce((s, a) => s + a.amount, 0);
+
+  return {
+    full_name: emp.full_name,
+    job_title: emp.job_title,
+    role: emp.role,
+    period,
+    standard_days: standardDays,
+    total_days: totalDays,
+    monthly_salary: monthlySalary,
+    daily_wage: dailyWage,
+    base_salary: baseSalary,
+    total_adjustments: totalAdjustments,
+    net_salary: baseSalary + totalAdjustments,
+    attendance_records,
+    adjustments,
+  };
+}
+
 export function demoPayrollAdjustments(period?: string): PayrollAdjustmentRow[] {
   const state = db();
   const empMap = new Map(state.employees.map((e) => [e.id, e.full_name]));

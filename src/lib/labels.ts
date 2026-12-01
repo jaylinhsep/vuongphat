@@ -109,4 +109,5 @@ export const CAN_ACCESS = {
   muaHang: (role: Role) => role === "admin" || role === "kho" || role === "ke_toan",
   muaHangWrite: (role: Role) => role === "admin" || role === "kho" || role === "ke_toan",
   myTasks: () => true,
+  myPayroll: (role: Role) => role !== "admin",
 } as const;

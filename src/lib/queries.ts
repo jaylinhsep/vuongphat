@@ -11,6 +11,7 @@ import {
   demoInventory,
   demoItems,
   demoMovements,
+  demoMyPayroll,
   demoOrders,
   demoPayroll,
   demoPayrollAdjustments,
@@ -47,6 +48,7 @@ import type {
   ProductionRow,
   PurchaseOrderRow,
   PurchaseOrderStatus,
+  Role,
   SalesOrderRow,
   SalesOrderStatus,
   StockMovement,
@@ -838,6 +840,122 @@ export async function getPayrollAdjustments(
     amount: num(row.amount),
     employee_name: row.employee?.full_name ?? "—",
   }));
+}
+
+export type MyPayrollData = {
+  full_name: string;
+  job_title: string | null;
+  role: Role;
+  period: string;
+  standard_days: number;
+  total_days: number;
+  monthly_salary: number;
+  daily_wage: number;
+  base_salary: number;
+  total_adjustments: number;
+  net_salary: number;
+  attendance_records: Array<{
+    id: string;
+    work_date: string;
+    days: number;
+    note: string | null;
+  }>;
+  adjustments: Array<{
+    id: string;
+    amount: number;
+    description: string | null;
+    created_at: string;
+  }>;
+};
+
+export async function getMyPayroll(
+  userId: string,
+  period: string,
+): Promise<MyPayrollData | null> {
+  if (!isSupabaseConfigured()) return demoMyPayroll(period);
+
+  const supabase = isAdminConfigured()
+    ? createSupabaseAdminClient()
+    : await createSupabaseServerClient();
+  const { from, to } = periodBounds(period);
+  const standardDays = getStandardWorkingDaysInMonth(period);
+
+  const [
+    { data: profile, error: profErr },
+    { data: attData, error: attErr },
+    { data: adjData, error: adjErr },
+  ] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("id, full_name, job_title, role, daily_wage")
+      .eq("id", userId)
+      .maybeSingle(),
+    supabase
+      .from("attendance")
+      .select("id, work_date, days, note")
+      .eq("employee_id", userId)
+      .gte("work_date", from)
+      .lte("work_date", to)
+      .order("work_date", { ascending: true }),
+    supabase
+      .from("payroll_adjustments")
+      .select("id, amount, description, created_at")
+      .eq("employee_id", userId)
+      .eq("period", period)
+      .order("created_at", { ascending: false }),
+  ]);
+
+  if (profErr) throw new Error(profErr.message);
+  if (attErr && !isMissingTableError(attErr)) throw new Error(attErr.message);
+  if (adjErr && !isMissingTableError(adjErr)) throw new Error(adjErr.message);
+  if (!profile) return null;
+
+  const attendanceRecords = ((attData ?? []) as Array<{
+    id: string;
+    work_date: string;
+    days: number | string;
+    note: string | null;
+  }>).map((r) => ({
+    id: r.id,
+    work_date: r.work_date,
+    days: num(r.days),
+    note: r.note,
+  }));
+
+  const adjustments = ((adjData ?? []) as Array<{
+    id: string;
+    amount: number | string;
+    description: string | null;
+    created_at: string;
+  }>).map((a) => ({
+    id: a.id,
+    amount: num(a.amount),
+    description: a.description,
+    created_at: a.created_at,
+  }));
+
+  const totalDays = calculateEffectiveWorkDays(standardDays, attendanceRecords);
+  const monthlySalary = num((profile as { daily_wage: number | string }).daily_wage);
+  const dailyWage = Math.round(monthlySalary / standardDays);
+  const baseSalary = Math.round((monthlySalary * totalDays) / standardDays);
+  const totalAdjustments = adjustments.reduce((s, a) => s + a.amount, 0);
+  const netSalary = baseSalary + totalAdjustments;
+
+  return {
+    full_name: (profile as { full_name: string }).full_name,
+    job_title: (profile as { job_title: string | null }).job_title,
+    role: (profile as { role: Role }).role,
+    period,
+    standard_days: standardDays,
+    total_days: totalDays,
+    monthly_salary: monthlySalary,
+    daily_wage: dailyWage,
+    base_salary: baseSalary,
+    total_adjustments: totalAdjustments,
+    net_salary: netSalary,
+    attendance_records: attendanceRecords,
+    adjustments,
+  };
 }
 
 // --- Bán hàng & Khách hàng -------------------------------------------------
