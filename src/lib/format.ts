@@ -86,6 +86,25 @@ export function periodLabel(period: string): string {
   return `Tháng ${String(month).padStart(2, "0")}/${year}`;
 }
 
+/**
+ * Tính số ngày làm việc tiêu chuẩn trong tháng (trừ các ngày Chủ Nhật).
+ * Ví dụ: Tháng 11/2026 có 30 ngày, 5 ngày Chủ Nhật -> 25 ngày công chuẩn.
+ */
+export function getStandardWorkingDaysInMonth(period: string): number {
+  const [year, month] = period.split("-").map(Number);
+  if (!Number.isFinite(year) || !Number.isFinite(month) || month < 1 || month > 12) {
+    return 26;
+  }
+  const daysInMonth = new Date(year, month, 0).getDate();
+  let workingDays = 0;
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    if (new Date(year, month - 1, day).getDay() !== 0) {
+      workingDays += 1;
+    }
+  }
+  return workingDays || 26;
+}
+
 export function periodBounds(period: string): { from: string; to: string } {
   const [year, month] = period.split("-").map(Number);
   const lastDay = new Date(year, month, 0).getDate();

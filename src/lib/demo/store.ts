@@ -1,3 +1,4 @@
+import { getStandardWorkingDaysInMonth } from "@/lib/format";
 import type {
   Attendance,
   AttendanceRow,
@@ -1546,11 +1547,15 @@ export function demoPayroll(period: string): PayrollRow[] {
     }
   }
 
+  const standardDays = getStandardWorkingDaysInMonth(period);
+
   return state.employees
     .filter((e) => e.active)
     .map((e) => {
       const total_days = attMap.get(e.id) ?? 0;
-      const base_salary = Math.round(total_days * e.daily_wage);
+      const monthly_salary = e.daily_wage;
+      const actual_daily_wage = Math.round(monthly_salary / standardDays);
+      const base_salary = Math.round((monthly_salary * total_days) / standardDays);
       const adjustments = adjMap.get(e.id) ?? 0;
       const net_salary = base_salary + adjustments;
 
@@ -1560,7 +1565,9 @@ export function demoPayroll(period: string): PayrollRow[] {
         job_title: e.job_title,
         role: e.role,
         total_days,
-        daily_wage: e.daily_wage,
+        monthly_salary,
+        standard_days: standardDays,
+        daily_wage: actual_daily_wage,
         base_salary,
         adjustments,
         net_salary,

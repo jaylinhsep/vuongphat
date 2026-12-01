@@ -81,7 +81,7 @@ export default async function NhanSuPage() {
                   <TableHead>Vai trò</TableHead>
                   <TableHead>Chức danh</TableHead>
                   <TableHead>Số điện thoại</TableHead>
-                  <TableHead className="text-right">Lương / ngày</TableHead>
+                  <TableHead className="text-right">Lương tháng</TableHead>
                   <TableHead>Trạng thái</TableHead>
                   <TableHead className="text-right">Thao tác</TableHead>
                 </TableRow>

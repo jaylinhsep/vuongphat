@@ -23,7 +23,7 @@ import {
   demoSuppliers,
   demoTasks,
 } from "@/lib/demo/store";
-import { lastMonths, monthKey, periodBounds, startOfMonthISO, todayISO } from "@/lib/format";
+import { getStandardWorkingDaysInMonth, lastMonths, monthKey, periodBounds, startOfMonthISO, todayISO } from "@/lib/format";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient, isAdminConfigured } from "@/lib/supabase/admin";
 import type {
@@ -638,14 +638,27 @@ export async function getPayroll(period: string): Promise<PayrollRow[]> {
   });
   if (error) throw new Error(error.message);
 
-  return ((data ?? []) as unknown as DbPayroll[]).map((row) => ({
-    ...row,
-    total_days: num(row.total_days),
-    daily_wage: num(row.daily_wage),
-    base_salary: num(row.base_salary),
-    adjustments: num(row.adjustments),
-    net_salary: num(row.net_salary),
-  }));
+  const standardDays = getStandardWorkingDaysInMonth(period);
+
+  return ((data ?? []) as unknown as DbPayroll[]).map((row) => {
+    const totalDays = num(row.total_days);
+    const monthlySalary = num(row.daily_wage);
+    const actualDailyWage = Math.round(monthlySalary / standardDays);
+    const baseSalary = Math.round((monthlySalary * totalDays) / standardDays);
+    const adjustments = num(row.adjustments);
+    const netSalary = baseSalary + adjustments;
+
+    return {
+      ...row,
+      total_days: totalDays,
+      monthly_salary: monthlySalary,
+      standard_days: standardDays,
+      daily_wage: actualDailyWage,
+      base_salary: baseSalary,
+      adjustments,
+      net_salary: netSalary,
+    };
+  });
 }
 
 type DbAdjustment = PayrollAdjustmentRow & {

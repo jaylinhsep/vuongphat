@@ -26,6 +26,7 @@ import {
   currentPeriod,
   formatCurrency,
   formatQuantity,
+  getStandardWorkingDaysInMonth,
   periodLabel,
 } from "@/lib/format";
 import { CAN_ACCESS, ROLE_LABELS } from "@/lib/labels";
@@ -53,6 +54,7 @@ export default async function BangLuongPage({
     getEmployees(),
   ]);
   const activeEmployees = employees.filter((employee) => employee.active);
+  const standardDays = getStandardWorkingDaysInMonth(period);
   const totalNet = payroll.reduce((total, row) => total + row.net_salary, 0);
   const totalDays = payroll.reduce((total, row) => total + row.total_days, 0);
 
@@ -60,7 +62,7 @@ export default async function BangLuongPage({
     <div className="space-y-6">
       <PageHeader
         title="Bảng lương"
-        description={`Lương theo ngày công: ngày công × lương/ngày, cộng điều chỉnh (${periodLabel(period)}).`}
+        description={`Lương/ngày = Lương tháng ÷ ${standardDays} ngày công chuẩn (${periodLabel(period)}, nghỉ Chủ Nhật).`}
       >
         <PeriodSelector period={period} basePath="/nhan-su/bang-luong" />
         <Button asChild variant="outline" size="sm">
@@ -96,8 +98,7 @@ export default async function BangLuongPage({
             <BanknoteIcon className="size-4 text-primary" /> Bảng lương chi tiết
           </CardTitle>
           <CardDescription>
-            Chỉ tính cho nhân viên đang hoạt động. Thực lãnh = lương theo ngày
-            công + tổng điều chỉnh.
+            Công chuẩn {periodLabel(period)}: <strong>{standardDays} ngày</strong> (trừ Chủ Nhật). Thực lãnh = (Lương tháng ÷ {standardDays} × Ngày công) + Điều chỉnh.
           </CardDescription>
         </CardHeader>
         <CardContent className="px-0">
@@ -107,6 +108,7 @@ export default async function BangLuongPage({
                 <TableRow>
                   <TableHead className="whitespace-normal">Nhân viên</TableHead>
                   <TableHead>Vai trò</TableHead>
+                  <TableHead className="text-right">Lương tháng</TableHead>
                   <TableHead className="text-right">Ngày công</TableHead>
                   <TableHead className="text-right">Lương / ngày</TableHead>
                   <TableHead className="text-right">Lương ngày công</TableHead>
@@ -118,7 +120,7 @@ export default async function BangLuongPage({
                 {payroll.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={7}
+                      colSpan={8}
                       className="py-10 text-center text-sm text-muted-foreground"
                     >
                       Chưa có nhân viên đang hoạt động để tính lương.
@@ -135,6 +137,9 @@ export default async function BangLuongPage({
                       </TableCell>
                       <TableCell className="text-muted-foreground">
                         {ROLE_LABELS[row.role]}
+                      </TableCell>
+                      <TableCell className="text-right text-muted-foreground">
+                        {formatCurrency(row.monthly_salary ?? 0)}
                       </TableCell>
                       <TableCell className="text-right">
                         {formatQuantity(row.total_days)}

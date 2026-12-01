@@ -166,15 +166,18 @@ export function EmployeeFormDialog({ employee }: { employee?: Employee }) {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="emp-wage">Lương / ngày (VNĐ)</Label>
+              <Label htmlFor="emp-wage">Lương cơ bản / tháng (VNĐ)</Label>
               <Input
                 id="emp-wage"
                 name="daily_wage"
                 type="number"
                 min={0}
-                step={1000}
+                step={100000}
                 defaultValue={employee?.daily_wage ?? 0}
               />
+              <p className="text-[11px] text-muted-foreground">
+                Lương/ngày = Lương tháng ÷ số ngày làm việc trong tháng (trừ Chủ Nhật).
+              </p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="emp-dob">Ngày sinh</Label>

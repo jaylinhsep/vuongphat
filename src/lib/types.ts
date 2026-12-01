@@ -264,6 +264,8 @@ export type PayrollRow = {
   job_title: string | null;
   role: Role;
   total_days: number;
+  monthly_salary?: number;
+  standard_days?: number;
   daily_wage: number;
   base_salary: number;
   adjustments: number;
