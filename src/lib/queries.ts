@@ -103,22 +103,53 @@ export async function getInventory(search?: string): Promise<InventoryItem[]> {
 
   // Bổ sung các cột quy cách đóng gói và tên thương mại từ bảng items
   // phòng trường hợp view database item_stock chưa kịp cập nhật các cột này
-  const { data: itemSpecs } = await supabase
-    .from("items")
-    .select("id, commercial_name, packing_spec, pack_size, pack_unit");
+  const [{ data: itemSpecs }, { data: rawBoms }] = await Promise.all([
+    supabase
+      .from("items")
+      .select("id, commercial_name, packing_spec, pack_size, pack_unit"),
+    supabase
+      .from("boms")
+      .select("id, product_id, output_quantity, note, created_at, updated_at, bom_items(id, bom_id, material_id, quantity, items(name, code, unit, unit_price))"),
+  ]);
   const specMap = new Map(
     ((itemSpecs as unknown as DbInventory[]) ?? []).map((i) => [i.id, i]),
   );
 
+  // Tính đơn giá vốn tự động từ BOM cho bán thành phẩm / thành phẩm có giá = 0
+  const mappedBomsForCost: BomRow[] = ((rawBoms ?? []) as unknown as DbBom[]).map((b) => ({
+    id: b.id,
+    product_id: b.product_id,
+    output_quantity: num(b.output_quantity),
+    note: b.note,
+    created_at: b.created_at,
+    updated_at: b.updated_at,
+    product_name: "",
+    product_code: "",
+    product_unit: "",
+    items: (b.bom_items ?? []).map((line) => ({
+      id: line.id,
+      bom_id: line.bom_id,
+      material_id: line.material_id,
+      quantity: num(line.quantity),
+      material_name: line.items?.name ?? "—",
+      material_code: line.items?.code ?? "—",
+      material_unit: line.items?.unit ?? "",
+      material_unit_price: num(line.items?.unit_price),
+    })),
+  }));
+  const bomUnitCosts = resolveBomUnitCosts(mappedBomsForCost);
+
   return ((data ?? []) as unknown as DbInventory[]).map((row) => {
     const spec = specMap.get(row.id);
+    const dbPrice = num(row.unit_price);
+    const effectivePrice = dbPrice > 0 ? dbPrice : (bomUnitCosts.get(row.id) ?? 0);
     return {
       id: row.id,
       code: row.code,
       name: row.name,
       unit: row.unit,
       type: row.type,
-      unit_price: num(row.unit_price),
+      unit_price: effectivePrice,
       min_stock: num(row.min_stock),
       commercial_name: row.commercial_name ?? spec?.commercial_name ?? null,
       packing_spec: row.packing_spec ?? spec?.packing_spec ?? null,
@@ -221,6 +252,49 @@ type DbBom = {
   }>;
 };
 
+/**
+ * Tính đệ quy đơn giá vốn (VNĐ / 1 đvt) cho từng công thức BOM.
+ * Nếu một nguyên liệu trong BOM chính là bán thành phẩm (có BOM riêng),
+ * đơn giá của nó tự động được tính từ BOM con đó.
+ */
+function resolveBomUnitCosts(boms: BomRow[]): Map<string, number> {
+  const bomByProduct = new Map<string, BomRow>();
+  for (const b of boms) {
+    bomByProduct.set(b.product_id, b);
+  }
+  const cache = new Map<string, number>();
+
+  function getUnitCost(productId: string, visited: Set<string>): number {
+    if (cache.has(productId)) return cache.get(productId)!;
+    if (visited.has(productId)) return 0;
+
+    const bom = bomByProduct.get(productId);
+    if (!bom || bom.output_quantity <= 0) return 0;
+
+    const nextVisited = new Set(visited);
+    nextVisited.add(productId);
+
+    let total = 0;
+    for (const line of bom.items) {
+      let unitPrice = line.material_unit_price;
+      if (bomByProduct.has(line.material_id)) {
+        const subBomCost = getUnitCost(line.material_id, nextVisited);
+        if (subBomCost > 0) unitPrice = subBomCost;
+      }
+      total += line.quantity * unitPrice;
+    }
+
+    const unitCost = Math.round(total / bom.output_quantity);
+    cache.set(productId, unitCost);
+    return unitCost;
+  }
+
+  for (const b of boms) {
+    getUnitCost(b.product_id, new Set());
+  }
+  return cache;
+}
+
 export async function getBoms(): Promise<BomRow[]> {
   if (!isSupabaseConfigured()) return demoBoms();
 
@@ -234,7 +308,7 @@ export async function getBoms(): Promise<BomRow[]> {
 
   if (error) throw new Error(error.message);
 
-  return ((data ?? []) as unknown as DbBom[]).map((bom) => {
+  const rawBoms: BomRow[] = ((data ?? []) as unknown as DbBom[]).map((bom) => {
     const items: BomLine[] = (bom.bom_items ?? []).map((line) => ({
       id: line.id,
       bom_id: line.bom_id,
@@ -259,6 +333,15 @@ export async function getBoms(): Promise<BomRow[]> {
       items,
     };
   });
+
+  const unitCosts = resolveBomUnitCosts(rawBoms);
+  return rawBoms.map((bom) => ({
+    ...bom,
+    items: bom.items.map((line) => ({
+      ...line,
+      material_unit_price: unitCosts.get(line.material_id) || line.material_unit_price,
+    })),
+  }));
 }
 
 type DbOrder = {
