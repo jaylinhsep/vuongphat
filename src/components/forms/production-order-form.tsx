@@ -38,6 +38,7 @@ export function ProductionOrderDialog({
   const [splitMode, setSplitMode] = useState<"bom" | "count" | "size">("bom");
   const [customBatchCount, setCustomBatchCount] = useState<number>(2);
   const [customBatchSize, setCustomBatchSize] = useState<string>("");
+  const [createSemiOrders, setCreateSemiOrders] = useState(false);
 
   const formRef = useRef<HTMLFormElement>(null);
   const [state, formAction, pending] = useActionState(
@@ -58,8 +59,37 @@ export function ProductionOrderDialog({
   const bomBatchSize = currentBom ? currentBom.output_quantity : null;
   const unitLabel = selectedProduct?.unit || "kg";
 
+  // Tìm các thành phần Bán thành phẩm trong BOM của mặt hàng đang chọn
+  const semiFinishedNeeds = useMemo(() => {
+    if (!currentBom || currentBom.output_quantity <= 0) return [];
+    const total = parseFloat(totalQuantity);
+    const ratio =
+      Number.isFinite(total) && total > 0
+        ? total / currentBom.output_quantity
+        : 1;
+
+    return currentBom.items
+      .map((line) => {
+        const prod = products.find((p) => p.id === line.material_id);
+        if (!prod || prod.type !== "ban_thanh_pham") return null;
+        const neededQty = Math.round(line.quantity * ratio * 1000) / 1000;
+        const hasSubBom = boms.some((b) => b.product_id === prod.id);
+        return {
+          productId: prod.id,
+          code: prod.code,
+          name: prod.name,
+          unit: prod.unit,
+          perBatchQty: line.quantity,
+          neededQty,
+          hasSubBom,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+  }, [currentBom, products, boms, totalQuantity]);
+
   // Khi đổi sản phẩm, nếu có BOM thì mặc định đặt customBatchSize theo BOM
   useEffect(() => {
+    setCreateSemiOrders(false);
     if (bomBatchSize && bomBatchSize > 0) {
       setCustomBatchSize(String(bomBatchSize));
       setSplitMode("bom");
@@ -157,6 +187,7 @@ export function ProductionOrderDialog({
       setTotalQuantity("");
       setNote("");
       setIsSplit(false);
+      setCreateSemiOrders(false);
     } else if (state.status === "error") {
       toast.error(state.message);
     }
@@ -188,6 +219,21 @@ export function ProductionOrderDialog({
             name="split_batches"
             value={isSplit && batches.length > 0 ? JSON.stringify(batches) : ""}
           />
+          <input
+            type="hidden"
+            name="semi_finished_orders"
+            value={
+              createSemiOrders && semiFinishedNeeds.length > 0 && parseFloat(totalQuantity) > 0
+                ? JSON.stringify(
+                    semiFinishedNeeds.map((s) => ({
+                      productId: s.productId,
+                      quantity: s.neededQty,
+                      note: `SX BTP cho ${selectedProduct?.name || ""}`.trim(),
+                    })),
+                  )
+                : ""
+            }
+          />
 
           {/* Chọn thành phẩm */}
           <div className="space-y-1.5">
@@ -209,6 +255,45 @@ export function ProductionOrderDialog({
                 <span>
                   Công thức chuẩn BOM: <strong>{formatQuantity(bomBatchSize)} {unitLabel}/mẻ</strong>
                 </span>
+              </div>
+            )}
+
+            {/* Tùy chọn tự động tạo lệnh sản xuất Bán thành phẩm đi kèm */}
+            {semiFinishedNeeds.length > 0 && (
+              <div className="rounded-lg border border-purple-200 bg-purple-50/70 p-2.5 space-y-2">
+                <label
+                  htmlFor="create-semi-orders"
+                  className="flex items-start gap-2 cursor-pointer text-xs font-semibold text-purple-900"
+                >
+                  <input
+                    id="create-semi-orders"
+                    type="checkbox"
+                    checked={createSemiOrders}
+                    onChange={(e) => setCreateSemiOrders(e.target.checked)}
+                    className="size-4 rounded border-purple-300 text-purple-600 focus:ring-purple-500 mt-0.5"
+                  />
+                  <span>
+                    Tự động tạo thêm lệnh sản xuất Bán thành phẩm trong BOM ({semiFinishedNeeds.length})
+                  </span>
+                </label>
+                <div className="pl-6 space-y-1">
+                  {semiFinishedNeeds.map((semi) => (
+                    <div
+                      key={semi.productId}
+                      className="flex items-center justify-between text-[11px] bg-white/90 rounded px-2 py-1 border border-purple-100"
+                    >
+                      <span className="font-medium text-neutral-800">
+                        • {semi.name}{" "}
+                        <span className="font-mono text-neutral-500">({semi.code})</span>
+                      </span>
+                      <span className="font-bold text-purple-700 shrink-0 ml-2">
+                        {parseFloat(totalQuantity) > 0
+                          ? `${formatQuantity(semi.neededQty)} ${semi.unit}`
+                          : `${formatQuantity(semi.perBatchQty)} ${semi.unit}/mẻ`}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </div>

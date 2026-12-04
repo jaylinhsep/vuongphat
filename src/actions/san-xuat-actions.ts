@@ -214,10 +214,25 @@ export async function createProductionOrderAction(
     const note = String(formData.get("note") ?? "").trim();
     const isSplit = formData.get("is_split") === "true";
     const splitBatchesRaw = String(formData.get("split_batches") ?? "");
+    const semiRaw = String(formData.get("semi_finished_orders") ?? "");
 
     if (!productId) return { status: "error", message: "Vui lòng chọn thành phẩm." };
 
     let batches: Array<{ quantity: number; noteSuffix?: string }> = [];
+    let semiOrders: Array<{ productId: string; quantity: number; note?: string }> = [];
+
+    if (semiRaw) {
+      try {
+        const parsedSemi = JSON.parse(semiRaw);
+        if (Array.isArray(parsedSemi)) {
+          semiOrders = parsedSemi.filter(
+            (s) => s?.productId && Number.isFinite(Number(s.quantity)) && Number(s.quantity) > 0,
+          );
+        }
+      } catch {
+        semiOrders = [];
+      }
+    }
 
     if (isSplit && splitBatchesRaw) {
       try {
@@ -251,6 +266,14 @@ export async function createProductionOrderAction(
           note: orderNote || null,
         });
       }
+      for (const semi of semiOrders) {
+        demoCreateOrder({
+          productId: semi.productId,
+          quantity: Number(semi.quantity),
+          plannedDate,
+          note: semi.note || null,
+        });
+      }
     } else {
       const supabase = await createSupabaseServerClient();
       const rows = batches.map((b) => {
@@ -262,18 +285,29 @@ export async function createProductionOrderAction(
           note: orderNote || null,
         };
       });
+      const semiRows = semiOrders.map((semi) => ({
+        product_id: semi.productId,
+        quantity: Number(semi.quantity),
+        planned_date: plannedDate,
+        note: semi.note || null,
+      }));
 
-      const { error } = await supabase.from("production_orders").insert(rows);
+      const { error } = await supabase
+        .from("production_orders")
+        .insert([...rows, ...semiRows]);
       if (error) throw new Error(error.message);
     }
 
     refreshSanXuat();
+    const totalCreated = batches.length + semiOrders.length;
     return {
       status: "success",
       message:
-        batches.length > 1
-          ? `Đã tạo thành công ${batches.length} lệnh sản xuất riêng biệt.`
-          : "Đã tạo lệnh sản xuất thành công.",
+        semiOrders.length > 0
+          ? `Đã tạo thành công ${batches.length} lệnh thành phẩm và ${semiOrders.length} lệnh bán thành phẩm đi kèm.`
+          : totalCreated > 1
+            ? `Đã tạo thành công ${totalCreated} lệnh sản xuất riêng biệt.`
+            : "Đã tạo lệnh sản xuất thành công.",
     };
   } catch (error) {
     return errorState(error);
