@@ -6,6 +6,7 @@ import {
   CreateCustomerDialog,
   EditCustomerDialog,
 } from "@/components/forms/customer-forms";
+import { CustomerPriceDialog } from "@/components/forms/customer-price-dialog";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,7 @@ import {
 import { requireRole } from "@/lib/auth";
 import { formatNumber } from "@/lib/format";
 import { CAN_ACCESS } from "@/lib/labels";
-import { getCustomers } from "@/lib/queries";
+import { getCustomerItemPrices, getCustomers, getInventory } from "@/lib/queries";
 
 export default async function KhachHangPage({
   searchParams,
@@ -31,7 +32,12 @@ export default async function KhachHangPage({
 }) {
   const user = await requireRole(CAN_ACCESS.banHang);
   const { q } = await searchParams;
-  const customers = await getCustomers(q);
+  const [customers, customerPrices, inventory] = await Promise.all([
+    getCustomers(q),
+    getCustomerItemPrices(),
+    getInventory(),
+  ]);
+  const finishedProducts = inventory.filter((i) => i.type === "thanh_pham");
   const canWrite = CAN_ACCESS.banHangWrite(user.role);
 
   return (
@@ -80,14 +86,14 @@ export default async function KhachHangPage({
                   <TableHead className="w-36">Điện thoại</TableHead>
                   <TableHead>Địa chỉ</TableHead>
                   <TableHead>Ghi chú</TableHead>
-                  {canWrite && <TableHead className="w-24 text-right">Thao tác</TableHead>}
+                  <TableHead className="w-36 text-right">Thao tác</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {customers.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={canWrite ? 7 : 6}
+                      colSpan={7}
                       className="h-24 text-center text-neutral-500"
                     >
                       Chưa có khách hàng nào.
@@ -110,19 +116,27 @@ export default async function KhachHangPage({
                       <TableCell className="text-neutral-500 text-xs">
                         {c.note || "—"}
                       </TableCell>
-                      {canWrite && (
-                        <TableCell className="text-right">
-                          <div className="flex justify-end items-center gap-1">
-                            <EditCustomerDialog customer={c} />
-                            <ConfirmDeleteButton
-                              action={deleteCustomerAction}
-                              id={c.id}
-                              title={`Xóa khách hàng "${c.name}"?`}
-                              description="Lưu ý: Không thể xóa khách hàng đã có đơn bán hàng."
-                            />
-                          </div>
-                        </TableCell>
-                      )}
+                      <TableCell className="text-right">
+                        <div className="flex justify-end items-center gap-1">
+                          <CustomerPriceDialog
+                            customer={c}
+                            items={finishedProducts}
+                            prices={customerPrices}
+                            canWrite={canWrite}
+                          />
+                          {canWrite && (
+                            <>
+                              <EditCustomerDialog customer={c} />
+                              <ConfirmDeleteButton
+                                action={deleteCustomerAction}
+                                id={c.id}
+                                title={`Xóa khách hàng "${c.name}"?`}
+                                description="Lưu ý: Không thể xóa khách hàng đã có đơn bán hàng."
+                              />
+                            </>
+                          )}
+                        </div>
+                      </TableCell>
                     </TableRow>
                   ))
                 )}

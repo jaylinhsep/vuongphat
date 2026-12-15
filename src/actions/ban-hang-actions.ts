@@ -187,6 +187,135 @@ export async function deleteCustomerAction(
   }
 }
 
+// --- Bảng giá bán theo khách hàng & lịch sử giá ----------------------------
+
+async function syncCustomerPricesFromOrder(
+  customerId: string,
+  orderDate: string,
+  items: { itemId: string; unitPrice: number }[],
+  userId: string | null,
+) {
+  if (!isSupabaseConfigured()) return;
+  const supabase = isAdminConfigured()
+    ? createSupabaseAdminClient()
+    : await createSupabaseServerClient();
+
+  for (const line of items) {
+    if (!line.itemId || !Number.isFinite(line.unitPrice) || line.unitPrice <= 0) continue;
+    const { data: latestRows, error: fetchErr } = await supabase
+      .from("customer_item_prices")
+      .select("unit_price")
+      .eq("customer_id", customerId)
+      .eq("item_id", line.itemId)
+      .lte("effective_date", orderDate)
+      .order("effective_date", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(1);
+
+    if (fetchErr) {
+      if (isMissingTableError(fetchErr)) return;
+      continue;
+    }
+
+    const currentPrice = latestRows && latestRows.length > 0 ? Number(latestRows[0].unit_price) : null;
+    if (currentPrice !== line.unitPrice) {
+      await supabase.from("customer_item_prices").insert({
+        customer_id: customerId,
+        item_id: line.itemId,
+        unit_price: line.unitPrice,
+        effective_date: orderDate,
+        note: currentPrice === null ? "Thiết lập từ đơn bán hàng" : "Cập nhật giá từ đơn bán hàng",
+        created_by: userId,
+      });
+    }
+  }
+}
+
+export async function addCustomerItemPriceAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  try {
+    const user = await requireBanHangWrite();
+
+    const customerId = String(formData.get("customer_id") ?? "").trim();
+    const itemId = String(formData.get("item_id") ?? "").trim();
+    const unitPrice = parseNumber(formData.get("unit_price"));
+    const effectiveDate = String(formData.get("effective_date") ?? "").trim() || todayISO();
+    const note = String(formData.get("note") ?? "").trim() || null;
+
+    if (!customerId) return { status: "error", message: "Thiếu khách hàng." };
+    if (!itemId) return { status: "error", message: "Vui lòng chọn mặt hàng." };
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+      return { status: "error", message: "Giá bán phải là số không âm." };
+    }
+
+    if (!isSupabaseConfigured()) {
+      return { status: "error", message: "Chế độ Demo chưa hỗ trợ lưu lịch sử giá khách hàng." };
+    }
+
+    const supabase = isAdminConfigured()
+      ? createSupabaseAdminClient()
+      : await createSupabaseServerClient();
+
+    const { error } = await supabase.from("customer_item_prices").insert({
+      customer_id: customerId,
+      item_id: itemId,
+      unit_price: unitPrice,
+      effective_date: effectiveDate,
+      note,
+      created_by: user.isDemo ? null : user.id,
+    });
+
+    if (error) {
+      if (isMissingTableError(error)) {
+        return {
+          status: "error",
+          message: "Bảng 'customer_item_prices' chưa được tạo trên database. Vui lòng chạy sql/tao_bang_gia_khach_hang.sql.",
+        };
+      }
+      throw new Error(error.message);
+    }
+
+    refreshBanHang();
+    return { status: "success", message: "Đã lưu mốc giá bán mới cho khách hàng." };
+  } catch (error) {
+    return errorState(error);
+  }
+}
+
+export async function deleteCustomerItemPriceAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  try {
+    await requireBanHangWrite();
+    const id = String(formData.get("id") ?? "").trim();
+    if (!id) return { status: "error", message: "Thiếu mã bản ghi giá." };
+
+    if (!isSupabaseConfigured()) {
+      return { status: "error", message: "Chế độ Demo chưa hỗ trợ." };
+    }
+
+    const supabase = isAdminConfigured()
+      ? createSupabaseAdminClient()
+      : await createSupabaseServerClient();
+
+    const { error } = await supabase.from("customer_item_prices").delete().eq("id", id);
+    if (error) {
+      if (isMissingTableError(error)) {
+        return { status: "error", message: "Bảng 'customer_item_prices' chưa được tạo." };
+      }
+      throw new Error(error.message);
+    }
+
+    refreshBanHang();
+    return { status: "success", message: "Đã xóa mốc giá khỏi lịch sử." };
+  } catch (error) {
+    return errorState(error);
+  }
+}
+
 // --- Đơn bán hàng ----------------------------------------------------------
 
 export async function createSalesOrderAction(
@@ -322,6 +451,16 @@ export async function createSalesOrderAction(
           return { status: "success", message: "Đã tạo đơn bán hàng thành công." };
         }
         throw new Error(itemsError.message);
+      }
+
+      if (formData.get("save_customer_prices") === "1") {
+        const user = await getCurrentUser();
+        await syncCustomerPricesFromOrder(
+          customerId,
+          orderDate,
+          items,
+          user && !user.isDemo ? user.id : null,
+        );
       }
     }
 
@@ -462,6 +601,15 @@ export async function updateSalesOrderAction(
       }
 
       if (itemsError) throw new Error(itemsError.message);
+
+      if (formData.get("save_customer_prices") === "1") {
+        await syncCustomerPricesFromOrder(
+          customerId,
+          orderDate,
+          items,
+          user && !user.isDemo ? user.id : null,
+        );
+      }
     }
 
     refreshBanHang();

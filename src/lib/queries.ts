@@ -36,6 +36,7 @@ import type {
   CashRow,
   Customer,
   CustomerDebtRow,
+  CustomerItemPrice,
   DashboardData,
   Employee,
   InventoryItem,
@@ -978,6 +979,60 @@ export async function getCustomers(search?: string): Promise<Customer[]> {
     throw new Error(error.message);
   }
   return data ?? [];
+}
+
+type DbCustomerItemPrice = {
+  id: string;
+  customer_id: string;
+  item_id: string;
+  unit_price: number | string;
+  effective_date: string;
+  note: string | null;
+  created_by: string | null;
+  created_at: string;
+  item: {
+    name: string;
+    code: string;
+    unit: string;
+  } | null;
+};
+
+export async function getCustomerItemPrices(customerId?: string): Promise<CustomerItemPrice[]> {
+  if (!isSupabaseConfigured()) return [];
+
+  const supabase = isAdminConfigured()
+    ? createSupabaseAdminClient()
+    : await createSupabaseServerClient();
+
+  let query = supabase
+    .from("customer_item_prices")
+    .select("*, item:items(name, code, unit)")
+    .order("effective_date", { ascending: false })
+    .order("created_at", { ascending: false });
+
+  if (customerId) {
+    query = query.eq("customer_id", customerId);
+  }
+
+  const { data, error } = await query;
+  if (error) {
+    if (isMissingTableError(error)) return [];
+    throw new Error(error.message);
+  }
+
+  return ((data ?? []) as DbCustomerItemPrice[]).map((row) => ({
+    id: row.id,
+    customer_id: row.customer_id,
+    item_id: row.item_id,
+    unit_price: Number(row.unit_price),
+    effective_date: row.effective_date,
+    note: row.note,
+    created_by: row.created_by,
+    created_at: row.created_at,
+    item_name: row.item?.name,
+    item_code: row.item?.code,
+    item_unit: row.item?.unit,
+  }));
 }
 
 type DbSalesOrderItem = {

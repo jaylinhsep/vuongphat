@@ -27,7 +27,30 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatCurrency, todayISO } from "@/lib/format";
 import { INITIAL_FORM_STATE, type FormState } from "@/lib/form-state";
 import { parsePackingSpecs } from "@/lib/packing-specs";
-import type { Customer, InventoryItem } from "@/lib/types";
+import type { Customer, CustomerItemPrice, InventoryItem } from "@/lib/types";
+
+export function findCustomerSellingPrice(
+  customerPrices: CustomerItemPrice[] | undefined,
+  customerId: string,
+  itemId: string,
+  orderDate: string,
+): CustomerItemPrice | undefined {
+  if (!customerPrices || !customerId || !itemId) return undefined;
+  const dateLimit = orderDate || todayISO();
+  let best: CustomerItemPrice | undefined;
+  for (const p of customerPrices) {
+    if (p.customer_id !== customerId || p.item_id !== itemId) continue;
+    if (p.effective_date > dateLimit) continue;
+    if (
+      !best ||
+      p.effective_date > best.effective_date ||
+      (p.effective_date === best.effective_date && p.created_at > best.created_at)
+    ) {
+      best = p;
+    }
+  }
+  return best;
+}
 
 type OrderLine = {
   id: string;
@@ -41,14 +64,34 @@ type OrderLine = {
 export function CreateSalesOrderDialog({
   customers,
   items,
+  customerPrices = [],
 }: {
   customers: Customer[];
   items: InventoryItem[];
+  customerPrices?: CustomerItemPrice[];
 }) {
   const [open, setOpen] = useState(false);
+  const [customerId, setCustomerId] = useState("");
+  const [orderDate, setOrderDate] = useState(todayISO());
+  const [saveCustomerPrices, setSaveCustomerPrices] = useState(true);
   const [lines, setLines] = useState<OrderLine[]>([
     { id: "line-1", itemId: "", commercialName: "", packingSpec: "", quantity: "1", unitPrice: "0" },
   ]);
+
+  const applyPricesForContext = (nextCustomerId: string, nextOrderDate: string) => {
+    setLines((prev) =>
+      prev.map((l) => {
+        if (!l.itemId) return l;
+        const matched = findCustomerSellingPrice(
+          customerPrices,
+          nextCustomerId,
+          l.itemId,
+          nextOrderDate,
+        );
+        return matched ? { ...l, unitPrice: String(matched.unit_price) } : l;
+      }),
+    );
+  };
 
   const addLine = () => {
     setLines((prev) => [
@@ -67,6 +110,12 @@ export function CreateSalesOrderDialog({
       ? parsePackingSpecs(selected.packing_spec, selected.pack_size, selected.pack_unit, selected.unit)
       : [];
     const defaultSpec = specs.length > 0 ? specs[0].spec : (selected?.packing_spec || "");
+    const matchedPrice = findCustomerSellingPrice(
+      customerPrices,
+      customerId,
+      itemId,
+      orderDate,
+    );
 
     setLines((prev) =>
       prev.map((l) =>
@@ -76,7 +125,7 @@ export function CreateSalesOrderDialog({
               itemId,
               commercialName: selected ? (selected.commercial_name || selected.name) : "",
               packingSpec: defaultSpec,
-              unitPrice: selected ? String(selected.unit_price) : l.unitPrice,
+              unitPrice: matchedPrice ? String(matchedPrice.unit_price) : "0",
             }
           : l,
       ),
@@ -168,7 +217,15 @@ export function CreateSalesOrderDialog({
               <Label htmlFor="customer_id" className="text-xs sm:text-sm">
                 Khách hàng *
               </Label>
-              <Select name="customer_id" required>
+              <Select
+                name="customer_id"
+                value={customerId}
+                onValueChange={(val) => {
+                  setCustomerId(val);
+                  applyPricesForContext(val, orderDate);
+                }}
+                required
+              >
                 <SelectTrigger id="customer_id" className="w-full text-xs sm:text-sm">
                   <SelectValue placeholder="Chọn khách hàng" />
                 </SelectTrigger>
@@ -189,7 +246,12 @@ export function CreateSalesOrderDialog({
                 id="order_date"
                 name="order_date"
                 type="date"
-                defaultValue={todayISO()}
+                value={orderDate}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setOrderDate(next);
+                  applyPricesForContext(customerId, next);
+                }}
                 required
                 className="text-xs sm:text-sm"
               />
@@ -319,7 +381,7 @@ export function CreateSalesOrderDialog({
                       </div>
                       <div className="space-y-1">
                         <span className="text-[11px] font-medium text-muted-foreground">
-                          Đơn giá (đ)
+                          Đơn giá bán (đ)
                         </span>
                         <Input
                           type="number"
@@ -330,6 +392,14 @@ export function CreateSalesOrderDialog({
                           onChange={(e) => updateUnitPrice(line.id, e.target.value)}
                           className="h-8 text-xs text-right"
                         />
+                        {selectedItem && (
+                          <div className="text-[10px] text-muted-foreground text-right">
+                            Giá cost: {formatCurrency(selectedItem.unit_price)}
+                            {numPrice > 0 && selectedItem.unit_price > 0 && numPrice < selectedItem.unit_price && (
+                              <span className="ml-1 text-rose-600 font-semibold">(Thấp hơn cost!)</span>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -457,6 +527,14 @@ export function CreateSalesOrderDialog({
                           onChange={(e) => updateUnitPrice(line.id, e.target.value)}
                           className="h-8 text-xs text-right"
                         />
+                        {selectedItem && (
+                          <div className="mt-0.5 text-[10px] text-right leading-tight text-muted-foreground">
+                            Cost: {formatCurrency(selectedItem.unit_price)}
+                            {numPrice > 0 && selectedItem.unit_price > 0 && numPrice < selectedItem.unit_price && (
+                              <div className="text-rose-600 font-semibold">Thấp hơn cost!</div>
+                            )}
+                          </div>
+                        )}
                       </div>
 
                       <div className="w-32 text-right font-semibold text-xs text-neutral-900">
@@ -483,11 +561,24 @@ export function CreateSalesOrderDialog({
             </div>
 
             {/* Tổng cộng đơn hàng */}
-            <div className="flex justify-between items-center rounded-lg border bg-neutral-100/70 px-3.5 py-2.5 sm:px-4 sm:py-3">
-              <span className="font-semibold text-xs sm:text-sm">Tổng cộng đơn hàng:</span>
-              <span className="text-lg sm:text-xl font-bold text-emerald-700">
-                {formatCurrency(totalAmount)}
-              </span>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border bg-neutral-100/70 px-3.5 py-2.5 sm:px-4 sm:py-3">
+              <label className="flex items-center gap-2 text-xs text-neutral-700 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  name="save_customer_prices"
+                  value="1"
+                  checked={saveCustomerPrices}
+                  onChange={(e) => setSaveCustomerPrices(e.target.checked)}
+                  className="h-4 w-4 rounded border-neutral-300 accent-sky-600"
+                />
+                <span>Lưu đơn giá mới vào lịch sử giá của khách hàng</span>
+              </label>
+              <div className="flex items-center justify-between sm:justify-end gap-3">
+                <span className="font-semibold text-xs sm:text-sm">Tổng cộng:</span>
+                <span className="text-lg sm:text-xl font-bold text-emerald-700">
+                  {formatCurrency(totalAmount)}
+                </span>
+              </div>
             </div>
           </div>
 

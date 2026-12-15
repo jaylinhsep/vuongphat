@@ -36,7 +36,7 @@ import {
 import { requireRole } from "@/lib/auth";
 import { formatCurrency, formatDate, formatNumber } from "@/lib/format";
 import { CAN_ACCESS } from "@/lib/labels";
-import { getCustomers, getInventory, getSalesOrders } from "@/lib/queries";
+import { getCustomerItemPrices, getCustomers, getInventory, getSalesOrders } from "@/lib/queries";
 import type { SalesOrderStatus } from "@/lib/types";
 
 export default async function BanHangPage({
@@ -48,10 +48,11 @@ export default async function BanHangPage({
   const params = await searchParams;
   const statusFilter = (params.status ?? "all") as SalesOrderStatus | "all";
 
-  const [orders, customers, inventory] = await Promise.all([
+  const [orders, customers, inventory, customerPrices] = await Promise.all([
     getSalesOrders(statusFilter),
     getCustomers(),
     getInventory(),
+    getCustomerItemPrices(),
   ]);
 
   // Chỉ lấy mặt hàng là thành phẩm cho phân hệ bán hàng
@@ -94,6 +95,7 @@ export default async function BanHangPage({
             <CreateSalesOrderDialog
               customers={customers}
               items={finishedProducts}
+              customerPrices={customerPrices}
             />
           )}
         </div>
@@ -277,6 +279,7 @@ export default async function BanHangPage({
                             order={order}
                             customers={customers}
                             items={finishedProducts}
+                            customerPrices={customerPrices}
                           />
                         )}
 
@@ -408,6 +411,7 @@ export default async function BanHangPage({
                                   order={order}
                                   customers={customers}
                                   items={finishedProducts}
+                                  customerPrices={customerPrices}
                                 />
                               )}
 

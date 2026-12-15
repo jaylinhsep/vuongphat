@@ -27,7 +27,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatCurrency, todayISO } from "@/lib/format";
 import { INITIAL_FORM_STATE, type FormState } from "@/lib/form-state";
 import { parsePackingSpecs } from "@/lib/packing-specs";
-import type { Customer, InventoryItem, SalesOrderItemRow, SalesOrderRow } from "@/lib/types";
+import { findCustomerSellingPrice } from "@/components/forms/sales-order-form";
+import type { Customer, CustomerItemPrice, InventoryItem, SalesOrderItemRow, SalesOrderRow } from "@/lib/types";
 
 type OrderLine = {
   id: string;
@@ -42,16 +43,19 @@ export function EditSalesOrderDialog({
   order,
   customers,
   items,
+  customerPrices = [],
 }: {
   order: SalesOrderRow;
   customers: Customer[];
   items: InventoryItem[];
+  customerPrices?: CustomerItemPrice[];
 }) {
   const [open, setOpen] = useState(false);
   const [customerId, setCustomerId] = useState(order.customer_id);
   const [orderDate, setOrderDate] = useState(order.order_date || todayISO());
   const [deliveryDate, setDeliveryDate] = useState(order.delivery_date || "");
   const [note, setNote] = useState(order.note || "");
+  const [saveCustomerPrices, setSaveCustomerPrices] = useState(true);
 
   const mapOrderLines = (orderItems: SalesOrderItemRow[]): OrderLine[] => {
     if (orderItems.length === 0) {
@@ -94,6 +98,12 @@ export function EditSalesOrderDialog({
       ? parsePackingSpecs(selected.packing_spec, selected.pack_size, selected.pack_unit, selected.unit)
       : [];
     const defaultSpec = specs.length > 0 ? specs[0].spec : (selected?.packing_spec || "");
+    const matchedPrice = findCustomerSellingPrice(
+      customerPrices,
+      customerId,
+      itemId,
+      orderDate,
+    );
 
     setLines((prev) =>
       prev.map((l) =>
@@ -103,7 +113,7 @@ export function EditSalesOrderDialog({
               itemId,
               commercialName: selected ? (selected.commercial_name || selected.name) : "",
               packingSpec: defaultSpec,
-              unitPrice: selected ? String(selected.unit_price) : l.unitPrice,
+              unitPrice: matchedPrice ? String(matchedPrice.unit_price) : "0",
             }
           : l,
       ),
@@ -375,7 +385,7 @@ export function EditSalesOrderDialog({
                       </div>
                       <div className="space-y-1">
                         <span className="text-[11px] font-medium text-muted-foreground">
-                          Đơn giá (đ)
+                          Đơn giá bán (đ)
                         </span>
                         <Input
                           type="number"
@@ -386,6 +396,14 @@ export function EditSalesOrderDialog({
                           onChange={(e) => updateUnitPrice(line.id, e.target.value)}
                           className="h-8 text-xs text-right"
                         />
+                        {selectedItem && (
+                          <div className="text-[10px] text-muted-foreground text-right">
+                            Giá cost: {formatCurrency(selectedItem.unit_price)}
+                            {numPrice > 0 && selectedItem.unit_price > 0 && numPrice < selectedItem.unit_price && (
+                              <span className="ml-1 text-rose-600 font-semibold">(Thấp hơn cost!)</span>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -513,6 +531,14 @@ export function EditSalesOrderDialog({
                           onChange={(e) => updateUnitPrice(line.id, e.target.value)}
                           className="h-8 text-xs text-right"
                         />
+                        {selectedItem && (
+                          <div className="mt-0.5 text-[10px] text-right leading-tight text-muted-foreground">
+                            Cost: {formatCurrency(selectedItem.unit_price)}
+                            {numPrice > 0 && selectedItem.unit_price > 0 && numPrice < selectedItem.unit_price && (
+                              <div className="text-rose-600 font-semibold">Thấp hơn cost!</div>
+                            )}
+                          </div>
+                        )}
                       </div>
 
                       <div className="w-32 text-right font-semibold text-xs text-neutral-900">
@@ -539,11 +565,24 @@ export function EditSalesOrderDialog({
             </div>
 
             {/* Tổng cộng đơn hàng */}
-            <div className="flex justify-between items-center rounded-lg border bg-neutral-100/70 px-3.5 py-2.5 sm:px-4 sm:py-3">
-              <span className="font-semibold text-xs sm:text-sm">Tổng cộng đơn hàng mới:</span>
-              <span className="text-lg sm:text-xl font-bold text-amber-700">
-                {formatCurrency(totalAmount)}
-              </span>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border bg-neutral-100/70 px-3.5 py-2.5 sm:px-4 sm:py-3">
+              <label className="flex items-center gap-2 text-xs text-neutral-700 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  name="save_customer_prices"
+                  value="1"
+                  checked={saveCustomerPrices}
+                  onChange={(e) => setSaveCustomerPrices(e.target.checked)}
+                  className="h-4 w-4 rounded border-neutral-300 accent-sky-600"
+                />
+                <span>Lưu đơn giá mới vào lịch sử giá của khách hàng</span>
+              </label>
+              <div className="flex items-center justify-between sm:justify-end gap-3">
+                <span className="font-semibold text-xs sm:text-sm">Tổng cộng mới:</span>
+                <span className="text-lg sm:text-xl font-bold text-amber-700">
+                  {formatCurrency(totalAmount)}
+                </span>
+              </div>
             </div>
           </div>
 

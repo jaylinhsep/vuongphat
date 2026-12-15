@@ -290,6 +290,20 @@ export type Customer = {
   created_at: string;
 };
 
+export type CustomerItemPrice = {
+  id: string;
+  customer_id: string;
+  item_id: string;
+  unit_price: number;
+  effective_date: string;
+  note: string | null;
+  created_by?: string | null;
+  created_at: string;
+  item_name?: string;
+  item_code?: string;
+  item_unit?: string;
+};
+
 export type SalesOrderItem = {
   id: string;
   order_id: string;
