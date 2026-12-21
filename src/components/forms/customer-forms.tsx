@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { PlusIcon, EditIcon } from "lucide-react";
+import { PlusIcon, EditIcon, EyeIcon, FileTextIcon, MapPinIcon, PhoneIcon, StickyNoteIcon } from "lucide-react";
 import {
   createCustomerAction,
   updateCustomerAction,
@@ -70,9 +70,20 @@ export function CreateCustomerDialog() {
             <Input id="name" name="name" required placeholder="Tên khách hàng" />
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="address">Địa chỉ</Label>
-            <Input id="address" name="address" placeholder="Địa chỉ giao hàng" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="tax_code">Mã số thuế</Label>
+              <Input
+                id="tax_code"
+                name="tax_code"
+                placeholder="VD: 0312345678"
+                className="font-mono"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="address">Địa chỉ</Label>
+              <Input id="address" name="address" placeholder="Địa chỉ giao hàng" />
+            </div>
           </div>
 
           <div className="space-y-2">
@@ -149,13 +160,25 @@ export function EditCustomerDialog({ customer }: { customer: Customer }) {
             />
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="phone">Số điện thoại</Label>
-            <Input
-              id="phone"
-              name="phone"
-              defaultValue={customer.phone ?? ""}
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="phone">Số điện thoại</Label>
+              <Input
+                id="phone"
+                name="phone"
+                defaultValue={customer.phone ?? ""}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit_tax_code">Mã số thuế</Label>
+              <Input
+                id="edit_tax_code"
+                name="tax_code"
+                defaultValue={customer.tax_code ?? ""}
+                placeholder="VD: 0312345678"
+                className="font-mono"
+              />
+            </div>
           </div>
 
           <div className="space-y-2">
@@ -199,6 +222,73 @@ export function EditCustomerDialog({ customer }: { customer: Customer }) {
             </Button>
           </DialogFooter>
         </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function CustomerDetailDialog({ customer }: { customer: Customer }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <button
+          type="button"
+          className="text-left font-medium text-foreground hover:text-sky-700 hover:underline underline-offset-2 transition-colors cursor-pointer flex items-center gap-1.5"
+          title="Bấm để xem đầy đủ thông tin khách hàng"
+        >
+          <span>{customer.name}</span>
+          <EyeIcon className="h-3.5 w-3.5 text-muted-foreground/70 shrink-0" />
+        </button>
+      </DialogTrigger>
+      <DialogContent className="w-[95vw] sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="text-base sm:text-lg">{customer.name}</DialogTitle>
+          <DialogDescription className="font-mono text-xs">
+            Mã khách hàng: {customer.code}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-3 rounded-lg border bg-muted/20 p-4 text-sm">
+          <div className="flex items-start gap-2.5">
+            <FileTextIcon className="h-4 w-4 text-sky-600 mt-0.5 shrink-0" />
+            <div>
+              <p className="text-xs text-muted-foreground">Mã số thuế</p>
+              <p className="font-mono font-medium">{customer.tax_code || "—"}</p>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-2.5">
+            <PhoneIcon className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
+            <div>
+              <p className="text-xs text-muted-foreground">Số điện thoại</p>
+              <p className="font-medium">{customer.phone || "—"}</p>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-2.5">
+            <MapPinIcon className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
+            <div>
+              <p className="text-xs text-muted-foreground">Địa chỉ</p>
+              <p className="font-medium leading-relaxed">{customer.address || "—"}</p>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-2.5">
+            <StickyNoteIcon className="h-4 w-4 text-neutral-500 mt-0.5 shrink-0" />
+            <div>
+              <p className="text-xs text-muted-foreground">Ghi chú</p>
+              <p className="text-neutral-700 whitespace-pre-wrap">{customer.note || "—"}</p>
+            </div>
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+            Đóng
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

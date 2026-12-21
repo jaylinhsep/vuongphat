@@ -331,6 +331,7 @@ export type Customer = {
   name: string;
   phone: string | null;
   address: string | null;
+  tax_code?: string | null;
   note: string | null;
   created_at: string;
 };

@@ -4,6 +4,7 @@ import { deleteCustomerAction } from "@/actions/ban-hang-actions";
 import { ConfirmDeleteButton } from "@/components/forms/confirm-delete-button";
 import {
   CreateCustomerDialog,
+  CustomerDetailDialog,
   EditCustomerDialog,
 } from "@/components/forms/customer-forms";
 import { CustomerPriceDialog } from "@/components/forms/customer-price-dialog";
@@ -76,16 +77,13 @@ export default async function KhachHangPage({
           </form>
         </CardHeader>
         <CardContent className="p-0 sm:p-6">
-          <div className="overflow-x-auto border-y sm:rounded-md sm:border">
+          <div className="overflow-hidden border-y sm:rounded-md sm:border">
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-12 text-center">STT</TableHead>
-                  <TableHead className="w-28 font-mono">Mã KH</TableHead>
+                  <TableHead className="w-28 font-mono hidden sm:table-cell">Mã KH</TableHead>
                   <TableHead>Tên khách hàng</TableHead>
-                  <TableHead className="w-36">Điện thoại</TableHead>
-                  <TableHead>Địa chỉ</TableHead>
-                  <TableHead>Ghi chú</TableHead>
                   <TableHead className="w-36 text-right">Thao tác</TableHead>
                 </TableRow>
               </TableHeader>
@@ -93,7 +91,7 @@ export default async function KhachHangPage({
                 {customers.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={7}
+                      colSpan={4}
                       className="h-24 text-center text-neutral-500"
                     >
                       Chưa có khách hàng nào.
@@ -102,21 +100,16 @@ export default async function KhachHangPage({
                 ) : (
                   customers.map((c, idx) => (
                     <TableRow key={c.id}>
-                      <TableCell className="text-center font-mono text-xs text-neutral-500">
+                      <TableCell className="text-center font-mono text-xs text-neutral-500 py-2">
                         {idx + 1}
                       </TableCell>
-                      <TableCell className="font-mono text-xs font-semibold">
+                      <TableCell className="font-mono text-xs font-semibold py-2 hidden sm:table-cell">
                         {c.code}
                       </TableCell>
-                      <TableCell className="font-medium">{c.name}</TableCell>
-                      <TableCell>{c.phone || "—"}</TableCell>
-                      <TableCell className="text-neutral-600 text-sm">
-                        {c.address || "—"}
+                      <TableCell className="py-2 whitespace-normal">
+                        <CustomerDetailDialog customer={c} />
                       </TableCell>
-                      <TableCell className="text-neutral-500 text-xs">
-                        {c.note || "—"}
-                      </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right py-2">
                         <div className="flex justify-end items-center gap-1">
                           <CustomerPriceDialog
                             customer={c}

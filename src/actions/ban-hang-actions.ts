@@ -60,6 +60,7 @@ export async function createCustomerAction(
     const name = String(formData.get("name") ?? "").trim();
     const phone = String(formData.get("phone") ?? "").trim();
     const address = String(formData.get("address") ?? "").trim();
+    const taxCode = String(formData.get("tax_code") ?? "").trim();
     const note = String(formData.get("note") ?? "").trim();
 
     if (!name) return { status: "error", message: "Vui lòng nhập tên khách hàng." };
@@ -74,11 +75,17 @@ export async function createCustomerAction(
         name,
         phone: phone || null,
         address: address || null,
+        tax_code: taxCode || null,
         note: note || null,
       };
       if (code) payload.code = code;
 
-      const { error } = await supabase.from("customers").insert(payload);
+      let { error } = await supabase.from("customers").insert(payload);
+      if (error && error.message.includes("tax_code")) {
+        delete payload.tax_code;
+        const retry = await supabase.from("customers").insert(payload);
+        error = retry.error;
+      }
       if (error) {
         if (isMissingTableError(error)) {
           return {
@@ -111,6 +118,7 @@ export async function updateCustomerAction(
     const name = String(formData.get("name") ?? "").trim();
     const phone = String(formData.get("phone") ?? "").trim();
     const address = String(formData.get("address") ?? "").trim();
+    const taxCode = String(formData.get("tax_code") ?? "").trim();
     const note = String(formData.get("note") ?? "").trim();
 
     if (!id) return { status: "error", message: "Thiếu khách hàng." };
@@ -122,15 +130,25 @@ export async function updateCustomerAction(
       const supabase = isAdminConfigured()
         ? createSupabaseAdminClient()
         : await createSupabaseServerClient();
-      const { error } = await supabase
+      const updatePayload: Record<string, unknown> = {
+        name,
+        phone: phone || null,
+        address: address || null,
+        tax_code: taxCode || null,
+        note: note || null,
+      };
+      let { error } = await supabase
         .from("customers")
-        .update({
-          name,
-          phone: phone || null,
-          address: address || null,
-          note: note || null,
-        })
+        .update(updatePayload)
         .eq("id", id);
+      if (error && error.message.includes("tax_code")) {
+        delete updatePayload.tax_code;
+        const retry = await supabase
+          .from("customers")
+          .update(updatePayload)
+          .eq("id", id);
+        error = retry.error;
+      }
       if (error) {
         if (isMissingTableError(error)) {
           return {
