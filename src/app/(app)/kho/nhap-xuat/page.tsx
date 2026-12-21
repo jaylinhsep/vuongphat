@@ -20,14 +20,14 @@ import {
 import { requireRole } from "@/lib/auth";
 import { formatCurrency, formatDateTime, formatQuantity } from "@/lib/format";
 import { CAN_ACCESS } from "@/lib/labels";
-import { getItems, getMovements, getSuppliers } from "@/lib/queries";
+import { getInventory, getMovements, getSuppliers } from "@/lib/queries";
 
 export default async function NhapXuatPage() {
   const user = await requireRole(CAN_ACCESS.kho);
   const canWrite = CAN_ACCESS.khoWrite(user.role);
 
   const [items, suppliers, movements] = await Promise.all([
-    getItems(),
+    getInventory(),
     getSuppliers(),
     getMovements(150),
   ]);

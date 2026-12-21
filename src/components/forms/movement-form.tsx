@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { Loader2Icon, PlusIcon } from "lucide-react";
 import { toast } from "sonner";
 import { createMovementAction } from "@/actions/kho-actions";
+import { ItemCombobox } from "@/components/forms/item-combobox";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,7 +27,7 @@ export function MovementForm({
   items,
   suppliers,
 }: {
-  items: Item[];
+  items: (Item & { on_hand?: number })[];
   suppliers: Supplier[];
 }) {
   const [state, formAction, pending] = useActionState(
@@ -75,18 +76,13 @@ export function MovementForm({
 
         <div className="space-y-2">
           <Label htmlFor="movement-item">Hàng hóa</Label>
-          <Select name="item_id" value={itemId} onValueChange={setItemId}>
-            <SelectTrigger id="movement-item" className="w-full">
-              <SelectValue placeholder="Chọn hàng hóa" />
-            </SelectTrigger>
-            <SelectContent>
-              {items.map((item) => (
-                <SelectItem key={item.id} value={item.id}>
-                  {item.code} — {item.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <input type="hidden" name="item_id" value={itemId} />
+          <ItemCombobox
+            items={items}
+            value={itemId}
+            onChange={setItemId}
+            placeholder="Gõ tên hoặc mã hàng hóa để tìm..."
+          />
         </div>
 
         <div className="space-y-2">
