@@ -42,6 +42,7 @@ import type {
   InventoryItem,
   Item,
   ItemType,
+  LotStockRow,
   MovementRow,
   PayrollAdjustmentRow,
   PayrollRow,
@@ -52,7 +53,9 @@ import type {
   Role,
   SalesOrderRow,
   SalesOrderStatus,
+  StockLedgerEntry,
   StockMovement,
+  StockXntRow,
   Supplier,
   SupplierDebtRow,
   TaskRow,
@@ -231,6 +234,211 @@ export async function getMovements(limit = 150): Promise<MovementRow[]> {
     supplier_name: row.suppliers?.name ?? null,
     created_by_name: row.profiles?.full_name ?? null,
   }));
+}
+
+function toVNDateString(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso.slice(0, 10);
+  const vn = new Date(date.getTime() + 7 * 60 * 60 * 1000);
+  return vn.toISOString().slice(0, 10);
+}
+
+export async function getStockLedgerReport(params: {
+  from?: string;
+  to?: string;
+  itemId?: string;
+  itemType?: ItemType | "all";
+  lotSearch?: string;
+}): Promise<{
+  from: string;
+  to: string;
+  xntRows: StockXntRow[];
+  openingBalance: number;
+  ledgerEntries: StockLedgerEntry[];
+  lotStocks: LotStockRow[];
+}> {
+  const from = params.from || startOfMonthISO();
+  const to = params.to || todayISO();
+  const itemTypeFilter = params.itemType && params.itemType !== "all" ? params.itemType : null;
+  const lotKeyword = params.lotSearch?.trim().toLowerCase() || "";
+
+  const inventory = await getInventory();
+  const itemMap = new Map(inventory.map((i) => [i.id, i]));
+
+  let movements: MovementRow[] = [];
+  if (!isSupabaseConfigured()) {
+    movements = demoMovements(5000).slice().reverse();
+  } else {
+    const supabase = isAdminConfigured()
+      ? createSupabaseAdminClient()
+      : await createSupabaseServerClient();
+    const { data, error } = await supabase
+      .from("stock_movements")
+      .select("*, items(name, code, unit), suppliers(name), profiles(full_name)")
+      .order("created_at", { ascending: true });
+
+    if (error) {
+      if (isMissingTableError(error)) {
+        movements = demoMovements(5000).slice().reverse();
+      } else {
+        throw new Error(error.message);
+      }
+    } else {
+      movements = ((data ?? []) as unknown as DbMovement[]).map((row) => ({
+        ...row,
+        quantity: num(row.quantity),
+        unit_price: num(row.unit_price),
+        item_name: row.items?.name ?? "—",
+        item_code: row.items?.code ?? "—",
+        item_unit: row.items?.unit ?? "",
+        supplier_name: row.suppliers?.name ?? null,
+        created_by_name: row.profiles?.full_name ?? null,
+      }));
+    }
+  }
+
+  // Tính Xuất - Nhập - Tồn cho tất cả mặt hàng
+  const statsMap = new Map<
+    string,
+    { opening: number; inQty: number; outQty: number; adjustQty: number }
+  >();
+  for (const item of inventory) {
+    if (itemTypeFilter && item.type !== itemTypeFilter) continue;
+    statsMap.set(item.id, { opening: 0, inQty: 0, outQty: 0, adjustQty: 0 });
+  }
+
+  const lotMap = new Map<string, LotStockRow>();
+
+  for (const m of movements) {
+    const item = itemMap.get(m.item_id);
+    if (!item) continue;
+    if (itemTypeFilter && item.type !== itemTypeFilter) continue;
+
+    const effDate = m.posting_date || toVNDateString(m.created_at);
+
+    // Tồn theo số lô (tính đến ngày `to`)
+    if (m.lot_no && m.lot_no.trim() && effDate <= to) {
+      const lot = m.lot_no.trim();
+      const key = `${m.item_id}::${lot}`;
+      const existing = lotMap.get(key) ?? {
+        item_id: item.id,
+        item_code: item.code,
+        item_name: item.name,
+        item_unit: item.unit,
+        item_type: item.type,
+        lot_no: lot,
+        on_hand: 0,
+        last_date: effDate,
+      };
+      existing.on_hand = Math.round((existing.on_hand + m.quantity) * 1000) / 1000;
+      if (effDate > existing.last_date) existing.last_date = effDate;
+      lotMap.set(key, existing);
+    }
+
+    const st = statsMap.get(m.item_id);
+    if (!st) continue;
+
+    if (effDate < from) {
+      st.opening += m.quantity;
+    } else if (effDate <= to) {
+      if (m.type === "dieu_chinh") {
+        st.adjustQty += m.quantity;
+      } else if (m.quantity >= 0) {
+        st.inQty += m.quantity;
+      } else {
+        st.outQty += Math.abs(m.quantity);
+      }
+    }
+  }
+
+  const xntRows: StockXntRow[] = [];
+  for (const item of inventory) {
+    if (itemTypeFilter && item.type !== itemTypeFilter) continue;
+    const st = statsMap.get(item.id) ?? { opening: 0, inQty: 0, outQty: 0, adjustQty: 0 };
+    const opening = Math.round(st.opening * 1000) / 1000;
+    const inQty = Math.round(st.inQty * 1000) / 1000;
+    const outQty = Math.round(st.outQty * 1000) / 1000;
+    const adjustQty = Math.round(st.adjustQty * 1000) / 1000;
+    const closing = Math.round((opening + inQty - outQty + adjustQty) * 1000) / 1000;
+    xntRows.push({
+      item_id: item.id,
+      item_code: item.code,
+      item_name: item.name,
+      item_unit: item.unit,
+      item_type: item.type,
+      unit_price: item.unit_price,
+      opening_qty: opening,
+      in_qty: inQty,
+      out_qty: outQty,
+      adjust_qty: adjustQty,
+      closing_qty: closing,
+      closing_value: closing * item.unit_price,
+    });
+  }
+
+  // Thẻ kho chi tiết khi chọn 1 mặt hàng
+  let openingBalance = 0;
+  const ledgerEntries: StockLedgerEntry[] = [];
+  if (params.itemId) {
+    const itemMovements = movements
+      .filter((m) => m.item_id === params.itemId)
+      .map((m) => ({
+        ...m,
+        effDate: m.posting_date || toVNDateString(m.created_at),
+      }))
+      .sort((a, b) => {
+        if (a.effDate !== b.effDate) return a.effDate.localeCompare(b.effDate);
+        return a.created_at.localeCompare(b.created_at);
+      });
+
+    for (const m of itemMovements) {
+      if (m.effDate < from) {
+        openingBalance = Math.round((openingBalance + m.quantity) * 1000) / 1000;
+      }
+    }
+
+    let running = openingBalance;
+    for (const m of itemMovements) {
+      if (m.effDate < from || m.effDate > to) continue;
+      running = Math.round((running + m.quantity) * 1000) / 1000;
+      ledgerEntries.push({
+        id: m.id,
+        posting_date: m.effDate,
+        created_at: m.created_at,
+        type: m.type,
+        lot_no: m.lot_no ?? null,
+        reference_type: m.reference_type,
+        reference_id: m.reference_id,
+        note: m.note,
+        supplier_name: m.supplier_name,
+        qty_in: m.quantity > 0 ? m.quantity : 0,
+        qty_out: m.quantity < 0 ? Math.abs(m.quantity) : 0,
+        quantity: m.quantity,
+        unit_price: m.unit_price,
+        running_balance: running,
+      });
+    }
+  }
+
+  const lotStocks = Array.from(lotMap.values())
+    .filter((l) => {
+      if (params.itemId && l.item_id !== params.itemId) return false;
+      if (lotKeyword) {
+        const hay = `${l.lot_no} ${l.item_code} ${l.item_name}`.toLowerCase();
+        if (!hay.includes(lotKeyword)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => b.last_date.localeCompare(a.last_date));
+
+  return {
+    from,
+    to,
+    xntRows,
+    openingBalance,
+    ledgerEntries,
+    lotStocks,
+  };
 }
 
 type DbBom = {

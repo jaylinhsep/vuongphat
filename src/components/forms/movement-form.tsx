@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { initialFormState } from "@/lib/form-state";
+import { todayISO } from "@/lib/format";
 import { MOVEMENT_TYPE_LABELS } from "@/lib/labels";
 import type { Item, Supplier } from "@/lib/types";
 
@@ -118,6 +119,26 @@ export function MovementForm({
             min={0}
             defaultValue={selectedItem ? selectedItem.unit_price : undefined}
             placeholder={selectedItem ? String(selectedItem.unit_price) : "0"}
+          />
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="movement-posting-date">Ngày chứng từ (hạch toán)</Label>
+          <Input
+            id="movement-posting-date"
+            name="posting_date"
+            type="date"
+            defaultValue={todayISO()}
+            required
+          />
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="movement-lot-no">Số lô (tùy chọn)</Label>
+          <Input
+            id="movement-lot-no"
+            name="lot_no"
+            placeholder="VD: LOT-261221-01 hoặc mã mẻ..."
           />
         </div>
 

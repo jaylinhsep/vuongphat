@@ -11,7 +11,7 @@ import {
   demoUpdateItem,
 } from "@/lib/demo/store";
 import { errorState, type FormState } from "@/lib/form-state";
-import { parseNumber } from "@/lib/format";
+import { parseNumber, todayISO } from "@/lib/format";
 import { CAN_ACCESS } from "@/lib/labels";
 import {
   createSupabaseAdminClient,
@@ -35,6 +35,7 @@ function refreshKho() {
   revalidatePath("/");
   revalidatePath("/kho");
   revalidatePath("/kho/nhap-xuat");
+  revalidatePath("/kho/the-kho");
   revalidatePath("/kho/danh-muc");
 }
 
@@ -88,6 +89,8 @@ export async function createMovementAction(
     const unitPrice = parseNumber(formData.get("unit_price"));
     const supplierRaw = String(formData.get("supplier_id") ?? "");
     const supplierId = supplierRaw && supplierRaw !== "none" ? supplierRaw : "";
+    const postingDate = String(formData.get("posting_date") ?? "").trim() || todayISO();
+    const lotNo = String(formData.get("lot_no") ?? "").trim() || null;
     const note = String(formData.get("note") ?? "").trim();
 
     if (!itemId) return { status: "error", message: "Vui lòng chọn hàng hóa." };
@@ -114,7 +117,7 @@ export async function createMovementAction(
       demoCreateMovement(payload);
     } else {
       const supabase = await createSupabaseServerClient();
-      const { error } = await supabase.rpc("create_stock_movement", {
+      const { data: rpcData, error } = await supabase.rpc("create_stock_movement", {
         p_item_id: itemId,
         p_type: type,
         p_quantity: quantity,
@@ -123,6 +126,34 @@ export async function createMovementAction(
         p_note: payload.note,
       });
       if (error) throw new Error(error.message);
+
+      // Cập nhật ngày hạch toán & số lô nếu DB đã có 2 cột này
+      try {
+        const updatePayload: { posting_date: string; lot_no?: string | null } = {
+          posting_date: postingDate,
+        };
+        if (lotNo) updatePayload.lot_no = lotNo;
+
+        if (typeof rpcData === "string" && rpcData) {
+          await supabase.from("stock_movements").update(updatePayload).eq("id", rpcData);
+        } else {
+          const { data: latestRow } = await supabase
+            .from("stock_movements")
+            .select("id")
+            .eq("item_id", itemId)
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (latestRow?.id) {
+            await supabase
+              .from("stock_movements")
+              .update(updatePayload)
+              .eq("id", latestRow.id);
+          }
+        }
+      } catch {
+        // Bỏ qua nếu DB chưa chạy migration posting_date / lot_no
+      }
     }
 
     refreshKho();

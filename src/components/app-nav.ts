@@ -1,6 +1,7 @@
 import {
   ArrowLeftRight,
   Banknote,
+  BookOpenText,
   Boxes,
   Calculator,
   CalendarCheck,
@@ -87,6 +88,12 @@ export const NAV_SECTIONS: NavSection[] = [
         href: "/kho/nhap-xuat",
         label: "Nhập / xuất kho",
         icon: ArrowLeftRight,
+        allowed: CAN_ACCESS.kho,
+      },
+      {
+        href: "/kho/the-kho",
+        label: "Thẻ kho & XNT",
+        icon: BookOpenText,
         allowed: CAN_ACCESS.kho,
       },
       {

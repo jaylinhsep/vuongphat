@@ -666,7 +666,7 @@ export async function confirmSalesOrderAction(
     if (!rpcSuccess) {
       const { data: order, error: orderError } = await supabase
         .from("sales_orders")
-        .select(`id, code, status, total_amount, items:sales_order_items(id, item_id, quantity, unit_price)`)
+        .select(`id, code, order_date, status, total_amount, items:sales_order_items(id, item_id, quantity, unit_price)`)
         .eq("id", orderId)
         .maybeSingle();
 
@@ -700,15 +700,27 @@ export async function confirmSalesOrderAction(
         const qty = parseFloat(String(it.quantity)) || 0;
         if (qty > 0 && it.item_id) {
           try {
-            await supabase.from("stock_movements").insert({
+            const { error: smErr } = await supabase.from("stock_movements").insert({
               item_id: it.item_id,
               type: "xuat",
               quantity: -qty,
               unit_price: it.unit_price || 0,
+              posting_date: order.order_date || todayISO(),
               note: `Xuất bán theo đơn ${order.code}`,
               reference_type: "sales_order",
               reference_id: order.id,
             });
+            if (smErr && smErr.message.includes("posting_date")) {
+              await supabase.from("stock_movements").insert({
+                item_id: it.item_id,
+                type: "xuat",
+                quantity: -qty,
+                unit_price: it.unit_price || 0,
+                note: `Xuất bán theo đơn ${order.code}`,
+                reference_type: "sales_order",
+                reference_id: order.id,
+              });
+            }
           } catch {
             // Không chặn nếu bảng stock_movements có khác biệt
           }

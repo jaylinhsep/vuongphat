@@ -53,8 +53,53 @@ export type StockMovement = {
   note: string | null;
   reference_type: string | null;
   reference_id: string | null;
+  posting_date?: string | null;
+  lot_no?: string | null;
   created_by: string | null;
   created_at: string;
+};
+
+export type StockXntRow = {
+  item_id: string;
+  item_code: string;
+  item_name: string;
+  item_unit: string;
+  item_type: ItemType;
+  unit_price: number;
+  opening_qty: number;
+  in_qty: number;
+  out_qty: number;
+  adjust_qty: number;
+  closing_qty: number;
+  closing_value: number;
+};
+
+export type StockLedgerEntry = {
+  id: string;
+  posting_date: string;
+  created_at: string;
+  type: MovementType;
+  lot_no: string | null;
+  reference_type: string | null;
+  reference_id: string | null;
+  note: string | null;
+  supplier_name: string | null;
+  qty_in: number;
+  qty_out: number;
+  quantity: number;
+  unit_price: number;
+  running_balance: number;
+};
+
+export type LotStockRow = {
+  item_id: string;
+  item_code: string;
+  item_name: string;
+  item_unit: string;
+  item_type: ItemType;
+  lot_no: string;
+  on_hand: number;
+  last_date: string;
 };
 
 export type MovementRow = StockMovement & {

@@ -18,7 +18,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { requireRole } from "@/lib/auth";
-import { formatCurrency, formatDateTime, formatQuantity } from "@/lib/format";
+import { formatCurrency, formatDate, formatDateTime, formatQuantity } from "@/lib/format";
 import { CAN_ACCESS } from "@/lib/labels";
 import { getInventory, getMovements, getSuppliers } from "@/lib/queries";
 
@@ -79,9 +79,10 @@ export default async function NhapXuatPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Thời gian</TableHead>
+                  <TableHead>Ngày hạch toán / Giờ ghi</TableHead>
                   <TableHead>Loại</TableHead>
                   <TableHead>Hàng hóa</TableHead>
+                  <TableHead>Số lô</TableHead>
                   <TableHead className="text-right">Số lượng</TableHead>
                   <TableHead className="text-right">Đơn giá</TableHead>
                   <TableHead className="text-right">Thành tiền</TableHead>
@@ -93,7 +94,7 @@ export default async function NhapXuatPage() {
                 {movements.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={8}
+                      colSpan={9}
                       className="py-10 text-center text-sm text-muted-foreground"
                     >
                       Chưa có giao dịch kho nào.
@@ -102,8 +103,15 @@ export default async function NhapXuatPage() {
                 ) : (
                   movements.map((movement) => (
                     <TableRow key={movement.id}>
-                      <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                        {formatDateTime(movement.created_at)}
+                      <TableCell className="whitespace-nowrap text-xs">
+                        <div className="font-medium text-foreground">
+                          {movement.posting_date ? formatDate(movement.posting_date) : formatDateTime(movement.created_at)}
+                        </div>
+                        {movement.posting_date && (
+                          <div className="text-[11px] text-muted-foreground">
+                            {formatDateTime(movement.created_at)}
+                          </div>
+                        )}
                       </TableCell>
                       <TableCell>
                         <MovementTypeBadge type={movement.type} />
@@ -113,6 +121,9 @@ export default async function NhapXuatPage() {
                         <p className="font-mono text-[11px] text-muted-foreground">
                           {movement.item_code}
                         </p>
+                      </TableCell>
+                      <TableCell className="font-mono text-xs text-sky-700 whitespace-nowrap">
+                        {movement.lot_no || "—"}
                       </TableCell>
                       <TableCell className="text-right">
                         <span

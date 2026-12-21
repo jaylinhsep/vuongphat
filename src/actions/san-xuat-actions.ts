@@ -356,7 +356,7 @@ export async function confirmProductionAction(
       // Lấy ghi chú cũ để không làm mất ghi chú trước đó (VD: "170 KG * 3 MẺ")
       const { data: existingOrder } = await supabase
         .from("production_orders")
-        .select("note")
+        .select("code, note")
         .eq("id", orderId)
         .maybeSingle();
 
@@ -369,6 +369,19 @@ export async function confirmProductionAction(
         p_note: rawNote || null,
       });
       if (error) throw new Error(error.message);
+
+      // Gắn số lô sản xuất (mã lệnh sản xuất) & ngày hạch toán cho giao dịch kho của lệnh này
+      if (existingOrder?.code) {
+        try {
+          await supabase
+            .from("stock_movements")
+            .update({ lot_no: existingOrder.code, posting_date: todayISO() })
+            .eq("reference_type", "production_order")
+            .eq("reference_id", orderId);
+        } catch {
+          // Bỏ qua nếu DB chưa chạy migration lot_no / posting_date
+        }
+      }
 
       // Lưu nhân viên thực hiện & nghiệm thu vào cột completed_by (nếu có) và tag [NV: ...]
       const prevNote = (existingOrder?.note ?? "").replace(/\s*\[NV:\s*[^\]]+\]/g, "").trim();
